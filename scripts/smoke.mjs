@@ -136,8 +136,8 @@ await page.locator('#pageNumber').fill('1');
 await page.locator('#pageNumber').press('Enter');
 await page.waitForTimeout(300);
 const b1 = await page.locator('.pdfViewer .page[data-page-number="1"]').boundingBox();
-await page.mouse.move(b1.x + 200, b1.y + 500);
-await page.mouse.click(b1.x + 200, b1.y + 500);
+await page.mouse.move(b1.x + 700, b1.y + 500);
+await page.mouse.click(b1.x + 700, b1.y + 500);
 check((await page.locator('.overlay.image').count()) === 2, 'signature placed');
 
 // 7. Save → flattened download with form value + overlays.
