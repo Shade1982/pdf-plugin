@@ -2,7 +2,10 @@ export type AiProviderPreference = 'auto' | 'builtin' | 'custom';
 
 export type DateFormat = 'locale' | 'iso' | 'us' | 'eu';
 
+export type LanguageSetting = 'auto' | 'en' | 'nl';
+
 export interface Settings {
+  language: LanguageSetting;
   userName: string;
   dateFormat: DateFormat;
   includeTime: boolean;
@@ -15,6 +18,7 @@ export interface Settings {
 }
 
 export const DEFAULT_SETTINGS: Settings = {
+  language: 'auto',
   userName: '',
   dateFormat: 'locale',
   includeTime: true,

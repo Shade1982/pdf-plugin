@@ -1,4 +1,5 @@
 import { $ } from '../shared/dom';
+import { initI18n, localizeDom } from '../shared/i18n';
 import { putHandoff } from '../shared/handoff';
 import { sendToBackground, viewerUrl } from '../shared/messages';
 import { getSettings, saveSettings } from '../shared/storage';
@@ -43,6 +44,8 @@ intercept.addEventListener('change', async () => {
 });
 
 void (async () => {
+  await initI18n();
+  localizeDom();
   const settings = await getSettings();
   intercept.checked = settings.interceptPdfs;
   $('version').textContent = `v${chrome.runtime.getManifest().version}`;

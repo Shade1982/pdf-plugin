@@ -1,8 +1,8 @@
-export const SIGNATURE_FONTS: Array<{ id: string; label: string; css: string }> = [
-  { id: 'script', label: 'Script', css: '"Segoe Script", "Brush Script MT", "Lucida Handwriting", cursive' },
-  { id: 'brush', label: 'Brush', css: '"Brush Script MT", "Segoe Script", "Lucida Handwriting", cursive' },
-  { id: 'handwriting', label: 'Handwriting', css: '"Lucida Handwriting", "Segoe Script", "Bradley Hand", cursive' },
-  { id: 'freestyle', label: 'Freestyle', css: '"Freestyle Script", "Segoe Print", "Comic Sans MS", cursive' },
+export const SIGNATURE_FONTS: Array<{ id: string; labelKey: string; css: string }> = [
+  { id: 'script', labelKey: 'fontScript', css: '"Segoe Script", "Brush Script MT", "Lucida Handwriting", cursive' },
+  { id: 'brush', labelKey: 'fontBrush', css: '"Brush Script MT", "Segoe Script", "Lucida Handwriting", cursive' },
+  { id: 'handwriting', labelKey: 'fontHandwriting', css: '"Lucida Handwriting", "Segoe Script", "Bradley Hand", cursive' },
+  { id: 'freestyle', labelKey: 'fontFreestyle', css: '"Freestyle Script", "Segoe Print", "Comic Sans MS", cursive' },
 ];
 
 export interface SignatureImage {

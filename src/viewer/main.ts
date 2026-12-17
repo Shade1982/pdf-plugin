@@ -3,6 +3,7 @@ import type { PDFDocumentProxy } from 'pdfjs-dist';
 import { flattenOverlays } from '../pdf/edit';
 import { $, el } from '../shared/dom';
 import { takeHandoff } from '../shared/handoff';
+import { initI18n, localizeDom, t } from '../shared/i18n';
 import { sendToBackground } from '../shared/messages';
 import { getSettings } from '../shared/storage';
 import type { Overlay } from '../shared/types';
@@ -18,6 +19,8 @@ import { ToolController, type Tool } from './tools';
 import { confirmDialog, downloadBytes, readFileBytes, toast } from './ui';
 
 configurePdfjs();
+await initI18n();
+localizeDom();
 
 const container = $<HTMLDivElement>('viewerContainer');
 const viewerEl = $<HTMLDivElement>('viewer');
@@ -71,7 +74,7 @@ async function openBytes(bytes: Uint8Array, name: string, sourceUrl: string | nu
     ($('pageNumber') as HTMLInputElement).max = String(pdf.numPages);
     $('docTitle').textContent = name;
     $('docTitle').title = name;
-    document.title = `${name} – PDF Studio`;
+    document.title = `${name} – ${t('appName')}`;
     $('dropzone').classList.add('hidden');
     const storage = pdf.annotationStorage as unknown as { onSetModified: (() => void) | null; onResetModified: (() => void) | null };
     storage.onSetModified = () => markDirty();
@@ -82,13 +85,13 @@ async function openBytes(bytes: Uint8Array, name: string, sourceUrl: string | nu
     }, { once: true });
   } catch (e) {
     const msg = (e as Error).message || String(e);
-    toast(`Could not open PDF: ${msg}`, 'error', 6000);
+    toast(t('errOpenPdf', msg), 'error', 6000);
     $('dropzone').classList.remove('hidden');
   }
 }
 
 async function openUrl(url: string): Promise<void> {
-  $('docTitle').textContent = 'Loading…';
+  $('docTitle').textContent = t('loading');
   try {
     const res = await fetch(url, { credentials: 'include' });
     if (!res.ok) throw new Error(`${res.status} ${res.statusText}`);
@@ -101,8 +104,8 @@ async function openUrl(url: string): Promise<void> {
     }
     await openBytes(bytes, name, url);
   } catch (e) {
-    const hint = url.startsWith('file:') ? ' For local files, enable "Allow access to file URLs" for this extension in edge://extensions.' : '';
-    toast(`Could not load ${url}: ${(e as Error).message}.${hint}`, 'error', 8000);
+    const hint = url.startsWith('file:') ? ` ${t('errFileUrlHint')}` : '';
+    toast(`${t('errLoadUrl', url, (e as Error).message)}.${hint}`, 'error', 8000);
     $('docTitle').textContent = '';
     $('dropzone').classList.remove('hidden');
   }
@@ -151,9 +154,9 @@ async function save(): Promise<void> {
   try {
     const bytes = await exportBytes();
     downloadBytes(bytes, outputName());
-    toast('Saved');
+    toast(t('saved'));
   } catch (e) {
-    toast(`Save failed: ${(e as Error).message}`, 'error');
+    toast(t('errSave', (e as Error).message), 'error');
   }
 }
 
@@ -163,9 +166,9 @@ async function print(): Promise<void> {
   btn.disabled = true;
   try {
     const bytes = await exportBytes();
-    await printPdf(bytes, (done, total) => toast(`Preparing page ${done}/${total}…`, 'info', 1500));
+    await printPdf(bytes, (done, total) => toast(t('printPreparing', done, total), 'info', 1500));
   } catch (e) {
-    toast(`Print failed: ${(e as Error).message}`, 'error');
+    toast(t('errPrint', (e as Error).message), 'error');
   } finally {
     btn.disabled = false;
   }
@@ -244,21 +247,21 @@ function onToolChanged(tool: Tool) {
 }
 
 $('toolSign').addEventListener('click', async () => {
-  if (!doc) return toast('Open a PDF first', 'error');
+  if (!doc) return toast(t('openPdfFirst'), 'error');
   const choice = await openSignatureDialog('signature');
   if (!choice) return;
   const { image } = choice;
   const maxW = 200;
   const k = Math.min(1, maxW / image.width);
   tools.place({ dataUrl: image.dataUrl, width: image.width * k, height: image.height * k });
-  toast('Click on the page to place your signature');
+  toast(t('placeSignature'));
 });
 $('toolStamp').addEventListener('click', async () => {
-  if (!doc) return toast('Open a PDF first', 'error');
+  if (!doc) return toast(t('openPdfFirst'), 'error');
   const stamp = await openStampDialog();
   if (!stamp) return;
   tools.place({ dataUrl: stamp.dataUrl, width: stamp.width, height: stamp.height });
-  toast('Click on the page to place the stamp');
+  toast(t('placeStamp'));
 });
 
 $('btnMerge').addEventListener('click', () => {
@@ -268,7 +271,7 @@ $('btnMerge').addEventListener('click', () => {
   });
 });
 $('btnSummary').addEventListener('click', () => {
-  if (!doc) return toast('Open a PDF first', 'error');
+  if (!doc) return toast(t('openPdfFirst'), 'error');
   void showSummaryPanel(panel, doc.pdf, doc.name);
 });
 
@@ -310,12 +313,12 @@ $('findNext').addEventListener('click', () => dispatchFind('again', false));
 $('findPrev').addEventListener('click', () => dispatchFind('again', true));
 eventBus.on('updatefindmatchescount', (evt: { matchesCount: { current: number; total: number } }) => {
   const { current, total } = evt.matchesCount;
-  findStatus.textContent = total ? `${current} of ${total}` : findInput.value ? 'No matches' : '';
+  findStatus.textContent = total ? t('findCount', current, total) : findInput.value ? t('findNoMatches') : '';
 });
 eventBus.on('updatefindcontrolstate', (evt: { state: number; matchesCount: { current: number; total: number } }) => {
   findbar.classList.toggle('not-found', evt.state === 1 /* NOT_FOUND */);
   const { current, total } = evt.matchesCount;
-  findStatus.textContent = total ? `${current} of ${total}` : evt.state === 1 ? 'No matches' : '';
+  findStatus.textContent = total ? t('findCount', current, total) : evt.state === 1 ? t('findNoMatches') : '';
 });
 
 // Menu
@@ -332,7 +335,7 @@ menu.addEventListener('click', async (e) => {
   menu.classList.add('hidden');
   switch (action) {
     case 'open-native': {
-      if (!doc?.sourceUrl) return toast('Only PDFs opened from a URL can be opened in the browser viewer', 'error');
+      if (!doc?.sourceUrl) return toast(t('nativeOnlyUrl'), 'error');
       await sendToBackground({ type: 'bypass-once', url: doc.sourceUrl });
       location.href = doc.sourceUrl;
       break;
@@ -341,10 +344,10 @@ menu.addEventListener('click', async (e) => {
       chrome.runtime.openOptionsPage();
       break;
     case 'clear-overlays':
-      if (overlays.count && (await confirmDialog('Remove all added items', `Remove ${overlays.count} added item(s) from this document?`, 'Remove'))) overlays.clear();
+      if (overlays.count && (await confirmDialog(t('clearOverlaysTitle'), t('clearOverlaysConfirm', overlays.count), t('remove')))) overlays.clear();
       break;
     case 'about':
-      toast(`PDF Studio ${chrome.runtime?.getManifest?.().version ?? ''} – pdf.js ${pdfjs.version}`, 'info', 5000);
+      toast(`${t('appName')} ${chrome.runtime?.getManifest?.().version ?? ''} – pdf.js ${pdfjs.version}`, 'info', 5000);
       break;
   }
 });
@@ -414,7 +417,7 @@ for (const target of [document.body]) {
     e.preventDefault();
     if (files.length === 1) await openFile(files[0]!);
     else {
-      toast(`Opening ${files.length} files in Combine`);
+      toast(t('openingInCombine', files.length));
       await showMergePanel(panel, { pickFiles: () => pickFiles(mergeInput), initialFiles: files });
     }
   });
@@ -436,7 +439,7 @@ window.addEventListener('beforeunload', (e) => {
   if (docId) {
     const handoff = await takeHandoff(docId);
     if (handoff) await openBytes(handoff.bytes, handoff.name);
-    else toast('The document to open was not found (it may have expired).', 'error', 6000);
+    else toast(t('handoffMissing'), 'error', 6000);
   } else if (fileUrl) {
     await openUrl(fileUrl);
   }

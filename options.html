@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>PDF Studio – Settings</title>
+    <title data-i18n="optTitle">PDF Studio – Settings</title>
     <link rel="icon" href="/icons/icon32.png" />
     <link rel="stylesheet" href="/src/options/options.css" />
   </head>
@@ -12,103 +12,106 @@
       <header class="page-header">
         <img src="/icons/icon48.png" alt="" width="40" height="40" />
         <div>
-          <h1>PDF Studio settings</h1>
-          <p class="muted">Changes are saved automatically.</p>
+          <h1 data-i18n="optTitle">PDF Studio settings</h1>
+          <p class="muted" data-i18n="optAutoSave">Changes are saved automatically.</p>
         </div>
       </header>
 
       <section class="card">
-        <h2>General</h2>
+        <h2 data-i18n="optGeneral">General</h2>
+        <div class="row" style="gap: 24px; align-items: flex-start">
+          <div class="field">
+            <label for="language" data-i18n="optLanguage">Language</label>
+            <select id="language">
+              <option value="auto" data-i18n="optLanguageAuto">Automatic (browser language)</option>
+              <option value="en">English</option>
+              <option value="nl">Nederlands</option>
+            </select>
+            <span class="help" data-i18n="optLanguageHelp"></span>
+          </div>
+        </div>
         <div class="field">
-          <label for="userName">Your name</label>
-          <input id="userName" type="text" placeholder="e.g. Ada Lovelace" />
-          <span class="help">Shown on dynamic stamps such as APPROVED / REJECTED.</span>
+          <label for="userName" data-i18n="optUserName">Your name</label>
+          <input id="userName" type="text" data-i18n-placeholder="optUserNamePlaceholder" />
+          <span class="help" data-i18n="optUserNameHelp"></span>
         </div>
         <div class="row" style="gap: 24px; align-items: flex-start">
           <div class="field">
-            <label for="dateFormat">Date format</label>
+            <label for="dateFormat" data-i18n="optDateFormat">Date format</label>
             <select id="dateFormat">
-              <option value="locale">System locale</option>
+              <option value="locale" data-i18n="optDateFormatLocale">Language default</option>
               <option value="iso">2026-12-17 15:07</option>
               <option value="eu">17-12-2026 15:07</option>
               <option value="us">12/17/2026 3:07 PM</option>
             </select>
           </div>
           <div class="field">
-            <label for="includeTime">Time on stamps</label>
-            <label class="row"><input id="includeTime" type="checkbox" /> Include time of day</label>
+            <label for="includeTime" data-i18n="optTimeOnStamps">Time on stamps</label>
+            <label class="row"><input id="includeTime" type="checkbox" /> <span data-i18n="optIncludeTime">Include time of day</span></label>
           </div>
           <div class="field">
-            <label for="defaultZoom">Default zoom</label>
+            <label for="defaultZoom" data-i18n="optDefaultZoom">Default zoom</label>
             <select id="defaultZoom">
-              <option value="auto">Automatic</option>
-              <option value="page-fit">Page fit</option>
-              <option value="page-width">Page width</option>
+              <option value="auto" data-i18n="optZoomAuto">Automatic</option>
+              <option value="page-fit" data-i18n="zoomPageFit">Page fit</option>
+              <option value="page-width" data-i18n="zoomPageWidth">Page width</option>
               <option value="100">100%</option>
             </select>
           </div>
         </div>
-        <label class="row"><input id="interceptPdfs" type="checkbox" /> Open PDF links and PDF downloads in PDF Studio</label>
-        <p class="help muted">
-          Local files (<code>file://</code>) also need <em>Allow access to file URLs</em> enabled on the extension's details page.
-        </p>
+        <label class="row"><input id="interceptPdfs" type="checkbox" /> <span data-i18n="optIntercept">Open PDF links and PDF downloads in PDF Studio</span></label>
+        <p class="help muted" data-i18n-html="optInterceptHelp"></p>
       </section>
 
       <section class="card">
-        <h2>Stamps</h2>
-        <p class="muted">Built-in stamps can be hidden; custom stamps can include your name, the date/time and a comment.</p>
+        <h2 data-i18n="optStamps">Stamps</h2>
+        <p class="muted" data-i18n="optStampsHelp"></p>
         <div id="stampList" class="stamp-list"></div>
         <div class="row" style="margin-top: 12px">
-          <button id="addStamp" class="primary">+ New custom stamp</button>
+          <button id="addStamp" class="primary" data-i18n="stampNew">+ New custom stamp</button>
         </div>
       </section>
 
       <section class="card">
-        <h2>Saved signatures</h2>
+        <h2 data-i18n="optSignatures">Saved signatures</h2>
         <div id="signatureList" class="saved-grid"></div>
-        <p id="noSignatures" class="muted hidden">No saved signatures yet. Create one from the viewer using <strong>Sign</strong>.</p>
+        <p id="noSignatures" class="muted hidden" data-i18n-html="optNoSignatures"></p>
       </section>
 
       <section class="card">
-        <h2>AI summary</h2>
+        <h2 data-i18n="optAi">AI summary</h2>
         <div class="field">
-          <label for="aiProvider">Provider</label>
+          <label for="aiProvider" data-i18n="optAiProvider">Provider</label>
           <select id="aiProvider">
-            <option value="auto">Automatic (built-in browser AI, then custom endpoint)</option>
-            <option value="builtin">Browser built-in AI only</option>
-            <option value="custom">OpenAI-compatible endpoint only</option>
+            <option value="auto" data-i18n="optAiAuto"></option>
+            <option value="builtin" data-i18n="optAiBuiltin"></option>
+            <option value="custom" data-i18n="optAiCustom"></option>
           </select>
           <span id="builtinStatus" class="help"></span>
         </div>
         <div id="customAi">
           <div class="field">
-            <label for="aiEndpoint">Endpoint base URL</label>
+            <label for="aiEndpoint" data-i18n="optAiEndpoint">Endpoint base URL</label>
             <input id="aiEndpoint" type="url" placeholder="https://api.openai.com/v1" />
-            <span class="help">
-              Works with OpenAI, Azure OpenAI (<code>https://RESOURCE.openai.azure.com/openai/deployments/DEPLOYMENT/chat/completions?api-version=2024-10-21</code>),
-              Ollama (<code>http://localhost:11434/v1</code>), LM Studio and others.
-            </span>
+            <span class="help" data-i18n-html="optAiEndpointHelp"></span>
           </div>
           <div class="row" style="gap: 16px; align-items: flex-start">
             <div class="field" style="flex: 1">
-              <label for="aiModel">Model</label>
+              <label for="aiModel" data-i18n="optAiModel">Model</label>
               <input id="aiModel" type="text" placeholder="gpt-4o-mini" />
             </div>
             <div class="field" style="flex: 1">
-              <label for="aiApiKey">API key</label>
+              <label for="aiApiKey" data-i18n="optAiKey">API key</label>
               <input id="aiApiKey" type="password" placeholder="sk-…" autocomplete="off" />
-              <span class="help">Stored locally in the extension's storage.</span>
+              <span class="help" data-i18n="optAiKeyHelp"></span>
             </div>
           </div>
-          <button id="testAi">Test connection</button>
+          <button id="testAi" data-i18n="optAiTest">Test connection</button>
           <span id="testResult" class="help"></span>
         </div>
       </section>
 
-      <footer class="muted">
-        PDF Studio · Rendering by <a href="https://mozilla.github.io/pdf.js/" target="_blank" rel="noreferrer">pdf.js</a> · Editing by
-        <a href="https://pdf-lib.js.org/" target="_blank" rel="noreferrer">pdf-lib</a>
-      </footer>
+      <footer class="muted" data-i18n-html="optFooter"></footer>
     </div>
     <div id="dialogHost"></div>
     <div id="toast" class="toast hidden"></div>

@@ -1,19 +1,20 @@
 import { el } from '../shared/dom';
+import { t } from '../shared/i18n';
 import { createStampEditor } from '../shared/stamp-editor';
-import { BUILTIN_STAMPS, renderStamp, type RenderedStamp } from '../shared/stamps';
+import { getBuiltinStamps, renderStamp, type RenderedStamp } from '../shared/stamps';
 import { getCustomStamps, getHiddenBuiltinStamps, getSettings, saveCustomStamps, uid } from '../shared/storage';
 import type { StampTemplate } from '../shared/types';
 import { openDialog, promptDialog, toast } from './ui';
 
 export async function listAvailableStamps(): Promise<StampTemplate[]> {
   const [custom, hidden] = await Promise.all([getCustomStamps(), getHiddenBuiltinStamps()]);
-  return [...BUILTIN_STAMPS.filter((s) => !hidden.includes(s.id)), ...custom];
+  return [...getBuiltinStamps().filter((s) => !hidden.includes(s.id)), ...custom];
 }
 
 /** Lets the user pick a stamp; returns the rendered (dated) image to place. */
 export async function openStampDialog(): Promise<RenderedStamp | undefined> {
   const settings = await getSettings();
-  const h = openDialog<RenderedStamp>('Add stamp', { width: '640px' });
+  const h = openDialog<RenderedStamp>(t('stampDialogTitle'), { width: '640px' });
   const grid = el('div', { class: 'stamp-grid' });
 
   const buildGrid = async () => {
@@ -29,7 +30,7 @@ export async function openStampDialog(): Promise<RenderedStamp | undefined> {
       item.addEventListener('click', async () => {
         let comment: string | undefined;
         if (tpl.askComment) {
-          const c = await promptDialog(`${tpl.label} – comment`, 'Comment / reason (optional)', '', true);
+          const c = await promptDialog(t('stampCommentTitle', tpl.label), t('stampCommentLabel'), '', true);
           if (c === null) return;
           comment = c;
         }
@@ -37,34 +38,34 @@ export async function openStampDialog(): Promise<RenderedStamp | undefined> {
       });
       grid.append(item);
     }
-    if (!stamps.length) grid.append(el('p', { class: 'muted', text: 'No stamps available. Create one below or re-enable the defaults in Settings.' }));
+    if (!stamps.length) grid.append(el('p', { class: 'muted', text: t('stampNone') }));
   };
 
   if (!settings.userName) {
     h.body.append(
       el('p', { class: 'muted', style: 'margin-top:0' }, [
-        'Tip: set your name in ',
-        el('a', { href: '#', text: 'Settings', onclick: (e: Event) => { e.preventDefault(); chrome.runtime.openOptionsPage(); } }),
-        ' so it appears on approval stamps.',
+        t('stampNameTipBefore'),
+        el('a', { href: '#', text: t('settings'), onclick: (e: Event) => { e.preventDefault(); chrome.runtime.openOptionsPage(); } }),
+        t('stampNameTipAfter'),
       ]),
     );
   }
   h.body.append(grid);
 
-  const newBtn = el('button', { text: '+ New custom stamp' });
+  const newBtn = el('button', { text: t('stampNew') });
   newBtn.addEventListener('click', async () => {
     const created = await openStampEditorDialog();
     if (created) {
       const list = await getCustomStamps();
       list.push(created);
       await saveCustomStamps(list);
-      toast('Stamp saved');
+      toast(t('stampSaved'));
       await buildGrid();
     }
   });
-  const manage = el('button', { text: 'Manage stamps…' });
+  const manage = el('button', { text: t('stampManage') });
   manage.addEventListener('click', () => chrome.runtime.openOptionsPage());
-  h.footer.append(newBtn, manage, el('div', { style: 'flex:1' }), el('button', { text: 'Cancel', onclick: () => h.close() }));
+  h.footer.append(newBtn, manage, el('div', { style: 'flex:1' }), el('button', { text: t('cancel'), onclick: () => h.close() }));
 
   await buildGrid();
   return h.result;
@@ -72,10 +73,10 @@ export async function openStampDialog(): Promise<RenderedStamp | undefined> {
 
 function describe(tpl: StampTemplate): string {
   const bits: string[] = [];
-  if (tpl.showName) bits.push('name');
-  if (tpl.showDateTime) bits.push('date/time');
-  if (tpl.askComment) bits.push('comment');
-  return bits.length ? `Dynamic: ${bits.join(', ')}` : 'Static';
+  if (tpl.showName) bits.push(t('stampFieldName'));
+  if (tpl.showDateTime) bits.push(t('stampFieldDateTime'));
+  if (tpl.askComment) bits.push(t('stampFieldComment'));
+  return bits.length ? t('stampDynamic', bits.join(', ')) : t('stampStatic');
 }
 
 /** Dialog wrapper around the stamp editor; resolves with the template or undefined. */
@@ -83,22 +84,22 @@ export async function openStampEditorDialog(initial?: StampTemplate): Promise<St
   const settings = await getSettings();
   const tpl: StampTemplate = initial ?? {
     id: uid(),
-    label: 'CUSTOM',
+    label: t('stampDefaultLabel'),
     color: '#1a73e8',
     shape: 'rounded',
     showName: false,
     showDateTime: true,
     askComment: false,
   };
-  const h = openDialog<StampTemplate>(initial ? 'Edit stamp' : 'New custom stamp', { width: '520px' });
+  const h = openDialog<StampTemplate>(initial ? t('stampEditTitle') : t('stampNewTitle'), { width: '520px' });
   const editor = createStampEditor(tpl, settings);
   h.body.append(editor.root);
-  const save = el('button', { class: 'primary', text: 'Save' });
+  const save = el('button', { class: 'primary', text: t('save') });
   save.addEventListener('click', () => {
     const v = editor.value();
-    if (!v.label.trim()) return toast('Enter the stamp text', 'error');
+    if (!v.label.trim()) return toast(t('stampEnterText'), 'error');
     h.close({ ...v, builtin: false });
   });
-  h.footer.append(el('button', { text: 'Cancel', onclick: () => h.close() }), save);
+  h.footer.append(el('button', { text: t('cancel'), onclick: () => h.close() }), save);
   return h.result;
 }

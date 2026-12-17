@@ -1,9 +1,10 @@
 {
   "manifest_version": 3,
-  "name": "PDF Studio – View, Fill & Sign, Stamp, Merge",
-  "short_name": "PDF Studio",
+  "name": "__MSG_extName__",
+  "short_name": "__MSG_extShortName__",
   "version": "1.0.0",
-  "description": "Open and read PDFs, fill forms, sign, add dynamic approval/rejection stamps, merge files, generate AI summaries and print.",
+  "description": "__MSG_extDescription__",
+  "default_locale": "en",
   "minimum_chrome_version": "120",
   "icons": {
     "16": "icons/icon16.png",
@@ -12,7 +13,7 @@
     "128": "icons/icon128.png"
   },
   "action": {
-    "default_title": "PDF Studio",
+    "default_title": "__MSG_extShortName__",
     "default_popup": "popup.html",
     "default_icon": {
       "16": "icons/icon16.png",
@@ -37,11 +38,17 @@
     "webNavigation",
     "contextMenus"
   ],
-  "host_permissions": ["<all_urls>"],
+  "host_permissions": [
+    "<all_urls>"
+  ],
   "web_accessible_resources": [
     {
-      "resources": ["viewer.html"],
-      "matches": ["<all_urls>"]
+      "resources": [
+        "viewer.html"
+      ],
+      "matches": [
+        "<all_urls>"
+      ]
     }
   ],
   "content_security_policy": {
@@ -52,7 +59,7 @@
       "suggested_key": {
         "default": "Alt+Shift+P"
       },
-      "description": "Open PDF Studio"
+      "description": "__MSG_cmdOpen__"
     }
   }
 }

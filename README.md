@@ -13,6 +13,7 @@ tools the official Adobe extension lacks in the browser – most notably
 | **Combine / merge** | Combine any number of PDFs, reorder them, pick page ranges (`1-3, 5, 8-`), and open or download the result. The currently open (edited) document can be included. |
 | **AI summary** | Uses the browser's built‑in AI (Edge/Chrome Prompt or Summarizer API) when available, otherwise any OpenAI‑compatible endpoint (OpenAI, Azure OpenAI, Ollama, LM Studio…) that you configure. Streams the result; copy as Markdown. |
 | **Print** | Prints the document *with* your filled fields, signatures and stamps, honouring mixed page sizes/orientations. |
+| **Languages** | English and Dutch (Nederlands). Follows the browser/OS language automatically, with a manual switch in Settings. Covers the UI, built‑in stamp texts (APPROVED → GOEDGEKEURD…), date formatting and the AI summary language. |
 | **Save** | Download a flattened copy – form values, text, check marks, signatures and stamps are burnt into the PDF so they show in any reader. |
 
 Rendering is done by [pdf.js](https://mozilla.github.io/pdf.js/); editing and
@@ -65,6 +66,9 @@ the workflow verifies the tag against the manifest and attaches the zip to a Git
   `Ctrl +/−/0` zoom, `Esc` leaves the current tool. `Alt+Shift+P` opens the
   popup.
 * **Context menu** – right‑click a link → *Open link in PDF Studio*.
+* **Language** – *Automatic* uses the browser UI language (which follows the OS
+  by default); override it under **Settings → Language**. Custom stamps keep the
+  text you typed; built‑in stamps are translated.
 * **AI** – built‑in browser AI requires a recent Edge/Chrome with the Prompt or
   Summarizer API enabled (see `edge://flags`). Otherwise enter an endpoint,
   model and key under **Settings → AI summary** and use *Test connection*.
@@ -90,6 +94,7 @@ src/options/, src/popup/     settings page and toolbar popup
 src/pdf/                     pdf-lib operations: coordinate mapping, flattening, merging, text extraction
 src/shared/                  types, storage, stamp/signature rendering, DOM helpers
 src/ai/                      AI providers (browser built-in, OpenAI-compatible)
+src/locales/<lang>.json      UI strings; copied to dist/_locales/<lang>/messages.json at build time
 scripts/                     icon generator, Playwright smoke test
 tests/                       vitest unit tests
 ```
@@ -103,6 +108,18 @@ on response headers, PDFs served without a `.pdf` extension are detected via
 `attachment`) and the tab is re‑navigated to the viewer. `file://` PDFs are
 handled through `webNavigation`. The toggle in the popup/settings disables all
 of this; "Open in browser's PDF viewer" adds a one‑time allow rule.
+
+### Localisation
+
+`src/locales/<lang>.json` uses the Chrome `messages.json` format so one file
+serves both the manifest (`__MSG_extName__` via `default_locale`) and the
+runtime `t()` helper in `src/shared/i18n.ts`. Static markup is translated via
+`data-i18n`, `data-i18n-title`, `data-i18n-placeholder` and `data-i18n-html`
+attributes; dynamic strings call `t(key, ...substitutions)` with `$1`‑style
+placeholders. Built‑in stamps are defined without labels and resolved through
+`getBuiltinStamps()`. To add a language: copy `en.json`, translate, and add the
+code to `SUPPORTED_LANGS` plus the `<select id="language">` in `options.html`.
+A unit test fails if the bundles' keys drift apart.
 
 ### How edits are saved
 

@@ -1,5 +1,6 @@
 import type { PDFViewer } from './pdfjs';
 import { clampRectToPage, displayedSize, type PageBox, type Rect } from '../pdf/geometry';
+import { t } from '../shared/i18n';
 import { uid } from '../shared/storage';
 import type { Overlay } from '../shared/types';
 import { el } from './ui';
@@ -181,7 +182,7 @@ export class OverlayManager {
       node.innerHTML =
         '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12.5l5.5 5.5L20 6"/></svg>';
     } else if (ov.kind === 'text') {
-      const ta = el('textarea', { spellcheck: 'false', placeholder: 'Type here' });
+      const ta = el('textarea', { spellcheck: 'false', placeholder: t('ovTypeHere') });
       ta.value = ov.text ?? '';
       ta.addEventListener('input', () => {
         ov.text = ta.value;
@@ -195,13 +196,13 @@ export class OverlayManager {
       });
       node.append(ta);
       const sizer = el('div', { class: 'fontsize' }, [
-        el('button', { text: 'A−', title: 'Smaller', onclick: () => this.bumpFont(ov, -1) }),
-        el('button', { text: 'A+', title: 'Larger', onclick: () => this.bumpFont(ov, +1) }),
+        el('button', { text: 'A−', title: t('ovSmaller'), onclick: () => this.bumpFont(ov, -1) }),
+        el('button', { text: 'A+', title: t('ovLarger'), onclick: () => this.bumpFont(ov, +1) }),
       ]);
       sizer.addEventListener('pointerdown', (e) => e.stopPropagation());
       node.append(sizer);
     }
-    const del = el('button', { class: 'delete', title: 'Remove', text: '✕' });
+    const del = el('button', { class: 'delete', title: t('remove'), text: '✕' });
     del.addEventListener('pointerdown', (e) => e.stopPropagation());
     del.addEventListener('click', (e) => {
       e.stopPropagation();
@@ -209,7 +210,7 @@ export class OverlayManager {
     });
     node.append(del);
     if (ov.kind !== 'text') {
-      const handle = el('div', { class: 'handle', title: 'Resize' });
+      const handle = el('div', { class: 'handle', title: t('ovResize') });
       this.bindResize(handle, ov);
       node.append(handle);
     }

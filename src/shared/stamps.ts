@@ -1,17 +1,26 @@
 import { formatDateTime } from './datetime';
+import { t } from './i18n';
 import type { Settings, StampTemplate } from './types';
 
-export const BUILTIN_STAMPS: StampTemplate[] = [
-  { id: 'approved', label: 'APPROVED', color: '#1e8e3e', shape: 'rounded', showName: true, showDateTime: true, askComment: false, builtin: true },
-  { id: 'rejected', label: 'REJECTED', color: '#d93025', shape: 'rounded', showName: true, showDateTime: true, askComment: true, builtin: true },
-  { id: 'reviewed', label: 'REVIEWED', color: '#1a73e8', shape: 'rounded', showName: true, showDateTime: true, askComment: false, builtin: true },
-  { id: 'received', label: 'RECEIVED', color: '#1a73e8', shape: 'rounded', showName: false, showDateTime: true, askComment: false, builtin: true },
-  { id: 'draft', label: 'DRAFT', color: '#5f6368', shape: 'rect', showName: false, showDateTime: false, askComment: false, builtin: true },
-  { id: 'final', label: 'FINAL', color: '#1e8e3e', shape: 'rect', showName: false, showDateTime: false, askComment: false, builtin: true },
-  { id: 'confidential', label: 'CONFIDENTIAL', color: '#d93025', shape: 'rect', showName: false, showDateTime: false, askComment: false, builtin: true },
-  { id: 'void', label: 'VOID', color: '#d93025', shape: 'rect', showName: false, showDateTime: false, askComment: false, builtin: true },
-  { id: 'signed', label: 'SIGNED', color: '#8430ce', shape: 'rounded', showName: true, showDateTime: true, askComment: false, builtin: true },
+/** Built-in templates; `label` is resolved per language via getBuiltinStamps(). */
+const BUILTIN_TEMPLATES: Omit<StampTemplate, 'label'>[] = [
+  { id: 'approved', color: '#1e8e3e', shape: 'rounded', showName: true, showDateTime: true, askComment: false, builtin: true },
+  { id: 'rejected', color: '#d93025', shape: 'rounded', showName: true, showDateTime: true, askComment: true, builtin: true },
+  { id: 'reviewed', color: '#1a73e8', shape: 'rounded', showName: true, showDateTime: true, askComment: false, builtin: true },
+  { id: 'received', color: '#1a73e8', shape: 'rounded', showName: false, showDateTime: true, askComment: false, builtin: true },
+  { id: 'draft', color: '#5f6368', shape: 'rect', showName: false, showDateTime: false, askComment: false, builtin: true },
+  { id: 'final', color: '#1e8e3e', shape: 'rect', showName: false, showDateTime: false, askComment: false, builtin: true },
+  { id: 'confidential', color: '#d93025', shape: 'rect', showName: false, showDateTime: false, askComment: false, builtin: true },
+  { id: 'void', color: '#d93025', shape: 'rect', showName: false, showDateTime: false, askComment: false, builtin: true },
+  { id: 'signed', color: '#8430ce', shape: 'rounded', showName: true, showDateTime: true, askComment: false, builtin: true },
 ];
+
+/** Built-in stamps with their labels translated into the current language. */
+export function getBuiltinStamps(): StampTemplate[] {
+  return BUILTIN_TEMPLATES.map((tpl) => ({ ...tpl, label: t(`stamp_${tpl.id}`) }));
+}
+
+export const BUILTIN_STAMP_IDS = BUILTIN_TEMPLATES.map((s) => s.id);
 
 export interface StampInput {
   template: StampTemplate;

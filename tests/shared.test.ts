@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { formatDateTime } from '../src/shared/datetime';
 import { markdownToHtml } from '../src/shared/markdown';
-import { BUILTIN_STAMPS, resolveStampContent } from '../src/shared/stamps';
+import { currentLocale, setLanguage, t } from '../src/shared/i18n';
+import en from '../src/locales/en.json';
+import nl from '../src/locales/nl.json';
+import { getBuiltinStamps, resolveStampContent } from '../src/shared/stamps';
 import { fileNameFromUrl, looksLikePdfUrl, parseFileParam } from '../src/shared/url';
 
 const d = new Date(2026, 11, 17, 15, 7); // 17 Dec 2026 15:07 local
@@ -21,16 +24,16 @@ describe('formatDateTime', () => {
 describe('resolveStampContent', () => {
   const settings = { userName: 'Ada Lovelace', dateFormat: 'iso' as const, includeTime: true };
   it('includes name and date for approval stamps', () => {
-    const approved = BUILTIN_STAMPS.find((s) => s.id === 'approved')!;
+    const approved = getBuiltinStamps().find((s) => s.id === 'approved')!;
     const c = resolveStampContent({ template: approved, settings, now: d });
     expect(c.label).toBe('APPROVED');
     expect(c.meta).toEqual(['Ada Lovelace', '2026-12-17 15:07']);
   });
   it('omits name when not set and omits meta for static stamps', () => {
-    const rejected = BUILTIN_STAMPS.find((s) => s.id === 'rejected')!;
+    const rejected = getBuiltinStamps().find((s) => s.id === 'rejected')!;
     expect(resolveStampContent({ template: rejected, settings: { ...settings, userName: ' ' }, now: d, comment: ' Missing signature ' }))
       .toEqual({ label: 'REJECTED', meta: ['2026-12-17 15:07'], comment: 'Missing signature' });
-    const draft = BUILTIN_STAMPS.find((s) => s.id === 'draft')!;
+    const draft = getBuiltinStamps().find((s) => s.id === 'draft')!;
     expect(resolveStampContent({ template: draft, settings, now: d }).meta).toEqual([]);
   });
 });
@@ -72,5 +75,33 @@ describe('parsePageRange', () => {
     expect(parsePageRange('3-1', 10)).toBeNull();
     expect(parsePageRange('abc', 10)).toBeNull();
     expect(parsePageRange('  ', 10)).toBeNull();
+  });
+});
+
+describe('i18n', () => {
+  it('translates with positional substitutions and falls back to English, then the key', () => {
+    setLanguage('nl');
+    expect(t('findCount', 3, 10)).toBe('3 van 10');
+    expect(t('cancel')).toBe('Annuleren');
+    expect(t('definitely-missing-key')).toBe('definitely-missing-key');
+    setLanguage('en');
+    expect(t('findCount', 3, 10)).toBe('3 of 10');
+  });
+
+  it('keeps the English and Dutch bundles in sync', () => {
+    const a = Object.keys(en).sort();
+    const b = Object.keys(nl).sort();
+    expect(b).toEqual(a);
+    for (const k of a) expect((nl as Record<string, { message: string }>)[k]!.message.trim()).not.toBe('');
+  });
+
+  it('localises built-in stamp labels and date formatting', () => {
+    setLanguage('nl');
+    expect(getBuiltinStamps().map((s) => s.label)).toContain('GOEDGEKEURD');
+    expect(currentLocale()).toBe('nl-NL');
+    const text = formatDateTime(d, 'locale', false);
+    expect(text).toMatch(/dec/i);
+    setLanguage('en');
+    expect(getBuiltinStamps().find((s) => s.id === 'approved')!.label).toBe('APPROVED');
   });
 });

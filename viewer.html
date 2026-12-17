@@ -3,31 +3,31 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>PDF Studio</title>
+    <title data-i18n="appName">PDF Studio</title>
     <link rel="icon" href="/icons/icon32.png" />
     <link rel="stylesheet" href="/src/viewer/viewer.css" />
   </head>
   <body>
     <header id="toolbar" class="toolbar">
       <div class="toolbar-group">
-        <button id="btnOpen" class="tb" title="Open file (Ctrl+O)">📂<span>Open</span></button>
-        <button id="btnSave" class="tb" title="Save / download (Ctrl+S)">💾<span>Save</span></button>
-        <button id="btnPrint" class="tb" title="Print (Ctrl+P)">🖨️<span>Print</span></button>
+        <button id="btnOpen" class="tb" data-i18n-title="tbOpenTitle">📂<span data-i18n="tbOpen">Open</span></button>
+        <button id="btnSave" class="tb" data-i18n-title="tbSaveTitle">💾<span data-i18n="tbSave">Save</span></button>
+        <button id="btnPrint" class="tb" data-i18n-title="tbPrintTitle">🖨️<span data-i18n="tbPrint">Print</span></button>
       </div>
       <div class="toolbar-sep"></div>
       <div class="toolbar-group">
-        <button id="btnPrev" class="tb icon" title="Previous page">▲</button>
+        <button id="btnPrev" class="tb icon" data-i18n-title="tbPrevPage">▲</button>
         <input id="pageNumber" class="page-input" type="number" min="1" value="1" />
         <span class="page-total">/ <span id="pageCount">0</span></span>
-        <button id="btnNext" class="tb icon" title="Next page">▼</button>
+        <button id="btnNext" class="tb icon" data-i18n-title="tbNextPage">▼</button>
       </div>
       <div class="toolbar-sep"></div>
       <div class="toolbar-group">
-        <button id="btnZoomOut" class="tb icon" title="Zoom out (Ctrl+-)">−</button>
-        <select id="zoomSelect" class="zoom-select" title="Zoom">
-          <option value="auto">Auto</option>
-          <option value="page-fit">Page fit</option>
-          <option value="page-width">Page width</option>
+        <button id="btnZoomOut" class="tb icon" data-i18n-title="tbZoomOut">−</button>
+        <select id="zoomSelect" class="zoom-select" data-i18n-title="tbZoom">
+          <option value="auto" data-i18n="zoomAuto">Auto</option>
+          <option value="page-fit" data-i18n="zoomPageFit">Page fit</option>
+          <option value="page-width" data-i18n="zoomPageWidth">Page width</option>
           <option value="0.5">50%</option>
           <option value="0.75">75%</option>
           <option value="1">100%</option>
@@ -36,45 +36,45 @@
           <option value="2">200%</option>
           <option value="3">300%</option>
         </select>
-        <button id="btnZoomIn" class="tb icon" title="Zoom in (Ctrl++)">+</button>
-        <button id="btnRotate" class="tb icon" title="Rotate clockwise">↻</button>
+        <button id="btnZoomIn" class="tb icon" data-i18n-title="tbZoomIn">+</button>
+        <button id="btnRotate" class="tb icon" data-i18n-title="tbRotate">↻</button>
       </div>
       <div class="toolbar-sep"></div>
-      <div class="toolbar-group tools" role="radiogroup" aria-label="Tools">
-        <button id="toolSelect" class="tb tool active" data-tool="select" title="Select / hand">🖱️<span>Select</span></button>
-        <button id="toolText" class="tb tool" data-tool="text" title="Add text (Fill)">Ｔ<span>Text</span></button>
-        <button id="toolCheck" class="tb tool" data-tool="check" title="Add check mark">✔<span>Check</span></button>
-        <button id="toolSign" class="tb" title="Add signature or initials">✍️<span>Sign</span></button>
-        <button id="toolStamp" class="tb" title="Add a stamp">📌<span>Stamp</span></button>
+      <div class="toolbar-group tools" role="radiogroup">
+        <button id="toolSelect" class="tb tool active" data-tool="select" data-i18n-title="toolSelectTitle">🖱️<span data-i18n="toolSelect">Select</span></button>
+        <button id="toolText" class="tb tool" data-tool="text" data-i18n-title="toolTextTitle">Ｔ<span data-i18n="toolText">Text</span></button>
+        <button id="toolCheck" class="tb tool" data-tool="check" data-i18n-title="toolCheckTitle">✔<span data-i18n="toolCheck">Check</span></button>
+        <button id="toolSign" class="tb" data-i18n-title="toolSignTitle">✍️<span data-i18n="toolSign">Sign</span></button>
+        <button id="toolStamp" class="tb" data-i18n-title="toolStampTitle">📌<span data-i18n="toolStamp">Stamp</span></button>
       </div>
       <div class="toolbar-sep"></div>
       <div class="toolbar-group">
-        <button id="btnMerge" class="tb" title="Combine PDFs">🗂️<span>Combine</span></button>
-        <button id="btnSummary" class="tb" title="AI summary">✨<span>Summary</span></button>
-        <button id="btnFind" class="tb icon" title="Find (Ctrl+F)">🔍</button>
+        <button id="btnMerge" class="tb" data-i18n-title="tbCombineTitle">🗂️<span data-i18n="tbCombine">Combine</span></button>
+        <button id="btnSummary" class="tb" data-i18n-title="tbSummaryTitle">✨<span data-i18n="tbSummary">Summary</span></button>
+        <button id="btnFind" class="tb icon" data-i18n-title="tbFind">🔍</button>
       </div>
       <div class="toolbar-spacer"></div>
       <div class="toolbar-group">
         <span id="docTitle" class="doc-title" title=""></span>
-        <button id="btnMenu" class="tb icon" title="More">⋮</button>
+        <button id="btnMenu" class="tb icon" data-i18n-title="tbMore">⋮</button>
       </div>
     </header>
 
     <div id="findbar" class="findbar hidden">
-      <input id="findInput" type="search" placeholder="Find in document…" />
-      <button id="findPrev" class="tb icon" title="Previous match">▲</button>
-      <button id="findNext" class="tb icon" title="Next match">▼</button>
-      <label><input id="findCase" type="checkbox" /> Match case</label>
+      <input id="findInput" type="search" data-i18n-placeholder="findPlaceholder" />
+      <button id="findPrev" class="tb icon" data-i18n-title="findPrev">▲</button>
+      <button id="findNext" class="tb icon" data-i18n-title="findNext">▼</button>
+      <label><input id="findCase" type="checkbox" /> <span data-i18n="findMatchCase">Match case</span></label>
       <span id="findStatus" class="find-status"></span>
-      <button id="findClose" class="tb icon" title="Close">✕</button>
+      <button id="findClose" class="tb icon" data-i18n-title="close">✕</button>
     </div>
 
     <div id="menu" class="menu hidden">
-      <button data-action="open-native">Open in browser's PDF viewer</button>
-      <button data-action="options">Settings…</button>
-      <button data-action="clear-overlays">Remove all added items</button>
+      <button data-action="open-native" data-i18n="menuOpenNative">Open in browser's PDF viewer</button>
+      <button data-action="options" data-i18n="menuSettings">Settings…</button>
+      <button data-action="clear-overlays" data-i18n="menuClearOverlays">Remove all added items</button>
       <hr />
-      <button data-action="about">About PDF Studio</button>
+      <button data-action="about" data-i18n="menuAbout">About PDF Studio</button>
     </div>
 
     <main id="main">
@@ -87,10 +87,10 @@
     <div id="dropzone" class="dropzone">
       <div class="dropzone-inner">
         <img src="/icons/icon128.png" alt="" width="96" height="96" />
-        <h1>PDF Studio</h1>
-        <p>Drop a PDF here, or</p>
-        <button id="btnOpenEmpty" class="primary">Open a PDF file</button>
-        <p class="hint">PDF links you click in Edge will open here automatically.</p>
+        <h1 data-i18n="dropTitle">PDF Studio</h1>
+        <p data-i18n="dropText">Drop a PDF here, or</p>
+        <button id="btnOpenEmpty" class="primary" data-i18n="dropOpen">Open a PDF file</button>
+        <p class="hint" data-i18n="dropHint">PDF links you click in Edge will open here automatically.</p>
       </div>
     </div>
 

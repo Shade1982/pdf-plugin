@@ -1,4 +1,5 @@
 import { viewerUrl, type BackgroundMessage, type BackgroundResponse } from '../shared/messages';
+import { initI18n, t } from '../shared/i18n';
 import { getSettings } from '../shared/storage';
 import { looksLikePdfUrl } from '../shared/url';
 
@@ -122,17 +123,29 @@ chrome.runtime.onMessage.addListener((msg: BackgroundMessage, _sender, sendRespo
   return true;
 });
 
+async function createContextMenus(): Promise<void> {
+  await initI18n();
+  chrome.contextMenus.removeAll(() => {
+    chrome.contextMenus.create({ id: 'open-link', title: t('ctxOpenLink'), contexts: ['link'] });
+    chrome.contextMenus.create({ id: 'open-page', title: t('ctxOpenPage'), contexts: ['page'] });
+  });
+}
+
 chrome.runtime.onInstalled.addListener(() => {
   void syncRulesFromSettings();
-  chrome.contextMenus.removeAll(() => {
-    chrome.contextMenus.create({ id: 'open-link', title: 'Open link in PDF Studio', contexts: ['link'] });
-    chrome.contextMenus.create({ id: 'open-page', title: 'Open this page in PDF Studio', contexts: ['page'] });
-  });
+  void createContextMenus();
 });
-chrome.runtime.onStartup.addListener(() => void syncRulesFromSettings());
+chrome.runtime.onStartup.addListener(() => {
+  void syncRulesFromSettings();
+  void createContextMenus();
+});
 
 chrome.storage.onChanged.addListener((changes, area) => {
-  if (area === 'local' && changes['settings']) void syncRulesFromSettings();
+  if (area !== 'local' || !changes['settings']) return;
+  void syncRulesFromSettings();
+  const before = (changes['settings'].oldValue as { language?: string } | undefined)?.language;
+  const after = (changes['settings'].newValue as { language?: string } | undefined)?.language;
+  if (before !== after) void createContextMenus();
 });
 
 chrome.contextMenus.onClicked.addListener((info, tab) => {

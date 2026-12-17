@@ -2,7 +2,7 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <title>PDF Studio</title>
+    <title data-i18n="appName">PDF Studio</title>
     <link rel="stylesheet" href="/src/popup/popup.css" />
   </head>
   <body>
@@ -11,17 +11,17 @@
       <strong>PDF Studio</strong>
     </header>
     <div class="actions">
-      <button id="open" class="action"><span class="ic">📂</span><span>Open PDF file…</span></button>
-      <button id="openTab" class="action"><span class="ic">🌐</span><span>Open current tab in PDF Studio</span></button>
-      <button id="merge" class="action"><span class="ic">🗂️</span><span>Combine PDFs…</span></button>
-      <button id="viewer" class="action"><span class="ic">🪟</span><span>Open empty viewer</span></button>
+      <button id="open" class="action"><span class="ic">📂</span><span data-i18n="popupOpenFile">Open PDF file…</span></button>
+      <button id="openTab" class="action"><span class="ic">🌐</span><span data-i18n="popupOpenTab">Open current tab in PDF Studio</span></button>
+      <button id="merge" class="action"><span class="ic">🗂️</span><span data-i18n="popupMerge">Combine PDFs…</span></button>
+      <button id="viewer" class="action"><span class="ic">🪟</span><span data-i18n="popupViewer">Open empty viewer</span></button>
     </div>
     <label class="toggle">
       <input id="intercept" type="checkbox" />
-      <span>Open PDF links in PDF Studio</span>
+      <span data-i18n="popupIntercept">Open PDF links in PDF Studio</span>
     </label>
     <footer>
-      <button id="options" class="link">Settings</button>
+      <button id="options" class="link" data-i18n="settings">Settings</button>
       <span id="version" class="muted"></span>
     </footer>
     <input id="fileInput" type="file" accept="application/pdf,.pdf" hidden />

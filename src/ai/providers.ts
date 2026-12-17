@@ -1,3 +1,4 @@
+import { currentLang, currentLanguageName } from '../shared/i18n';
 import type { Settings } from '../shared/types';
 
 export interface SummaryRequest {
@@ -15,7 +16,7 @@ export interface SummaryResult {
 
 export interface AiProvider {
   id: string;
-  label: string;
+  labelKey: string;
   available(settings: Settings): Promise<boolean>;
   summarize(req: SummaryRequest, settings: Settings): Promise<SummaryResult>;
 }
@@ -30,6 +31,11 @@ Write in Markdown with these sections:
 Bullets for any tasks, requests, dates or deadlines (write "None found" if there are none).
 
 Be factual and do not invent information that is not in the text.`;
+
+/** System prompt including the output language (keeps the section headings in that language too). */
+export function summaryPrompt(): string {
+  return `${SUMMARY_PROMPT}\nWrite the entire summary, including the section headings, in ${currentLanguageName()}.`;
+}
 
 // ---------- Built-in browser AI (Edge/Chrome) ----------
 
@@ -87,7 +93,7 @@ const SUMMARIZER_OPTS = { type: 'key-points', format: 'markdown', length: 'long'
 
 export const builtinProvider: AiProvider = {
   id: 'builtin',
-  label: 'Browser built-in AI',
+  labelKey: 'aiBuiltinLabel',
   async available() {
     const { summarizer, languageModel } = builtinApis();
     return (await isUsable(summarizer, SUMMARIZER_OPTS)) || (await isUsable(languageModel));
@@ -96,9 +102,9 @@ export const builtinProvider: AiProvider = {
     const { summarizer, languageModel } = builtinApis();
     if (await isUsable(languageModel)) {
       const session = await languageModel!.create({
-        initialPrompts: [{ role: 'system', content: SUMMARY_PROMPT }],
-        expectedInputs: [{ type: 'text', languages: ['en'] }],
-        expectedOutputs: [{ type: 'text', languages: ['en'] }],
+        initialPrompts: [{ role: 'system', content: summaryPrompt() }],
+        expectedInputs: [{ type: 'text', languages: [currentLang()] }],
+        expectedOutputs: [{ type: 'text', languages: [currentLang()] }],
       });
       try {
         const input = `Document title: ${title}\n\n${text}`;
@@ -111,7 +117,7 @@ export const builtinProvider: AiProvider = {
       }
     }
     if (await isUsable(summarizer, SUMMARIZER_OPTS)) {
-      const s = await summarizer!.create(SUMMARIZER_OPTS);
+      const s = await summarizer!.create({ ...SUMMARIZER_OPTS, outputLanguage: currentLang() });
       try {
         const md = s.summarizeStreaming
           ? await collectStream(s.summarizeStreaming(text, { context: `Document title: ${title}`, signal }), onChunk)
@@ -129,7 +135,7 @@ export const builtinProvider: AiProvider = {
 
 export const customProvider: AiProvider = {
   id: 'custom',
-  label: 'OpenAI-compatible API',
+  labelKey: 'aiCustomLabel',
   async available(settings) {
     return Boolean(settings.aiEndpoint && settings.aiModel);
   },
@@ -150,7 +156,7 @@ export const customProvider: AiProvider = {
         stream: true,
         temperature: 0.2,
         messages: [
-          { role: 'system', content: SUMMARY_PROMPT },
+          { role: 'system', content: summaryPrompt() },
           { role: 'user', content: `Document title: ${title}\n\n${text}` },
         ],
       }),

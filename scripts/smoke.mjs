@@ -188,6 +188,40 @@ await opt.waitForTimeout(300);
 const stored = await opt.evaluate(() => chrome.storage.local.get('settings'));
 check(stored.settings?.userName === 'Ada Lovelace', 'settings persist to chrome.storage');
 
+// 12. Language switch: Dutch UI, Dutch built-in stamp labels, manifest localisation present.
+await opt.selectOption('#language', 'nl');
+await opt.waitForLoadState('load');
+await opt.waitForFunction(() => document.documentElement.lang === 'nl');
+check((await opt.textContent('h1')) === 'PDF Studio-instellingen', 'options page switches to Dutch');
+check((await opt.locator('#stampList .stamp-row img[alt="GOEDGEKEURD"]').count()) === 1, 'built-in stamps are rendered with Dutch labels');
+const nlViewer = await context.newPage();
+await nlViewer.goto(`${base}/test.pdf`, { waitUntil: 'domcontentloaded' });
+await nlViewer.waitForURL((u) => u.href.startsWith(`chrome-extension://${extId}/viewer.html`), { timeout: 10_000 });
+await nlViewer.waitForSelector('.pdfViewer .page[data-loaded="true"] canvas', { timeout: 20_000 });
+check((await nlViewer.textContent('#toolSign span')) === 'Ondertekenen', 'viewer toolbar is Dutch');
+check((await nlViewer.getAttribute('#findInput', 'placeholder')) === 'Zoeken in document…', 'placeholders are localised');
+await nlViewer.click('#toolStamp');
+await nlViewer.waitForSelector('dialog.dlg .stamp-item');
+check((await nlViewer.locator('dialog.dlg .stamp-item img[alt="AFGEKEURD"]').count()) === 1, 'stamp dialog lists Dutch stamp names');
+await nlViewer.locator('dialog.dlg .stamp-item img[alt="AFGEKEURD"]').click();
+await nlViewer.waitForSelector('dialog.dlg textarea');
+check((await nlViewer.textContent('dialog.dlg:last-of-type .dlg-header span')) === 'AFGEKEURD – opmerking', 'rejection comment prompt is Dutch');
+await nlViewer.fill('dialog.dlg:last-of-type textarea', 'Handtekening ontbreekt');
+await nlViewer.click('dialog.dlg:last-of-type .dlg-footer button.primary');
+await nlViewer.waitForSelector('dialog.dlg', { state: 'detached' });
+const nlBox = await nlViewer.locator('.pdfViewer .page').first().boundingBox();
+await nlViewer.mouse.move(nlBox.x + 300, nlBox.y + 300);
+await nlViewer.mouse.click(nlBox.x + 300, nlBox.y + 300);
+check((await nlViewer.locator('.overlay.image').count()) === 1, 'Dutch rejection stamp placed');
+await nlViewer.screenshot({ path: resolve(outDir, 'viewer-nl.png') });
+await nlViewer.close();
+await opt.selectOption('#language', 'en');
+await opt.waitForFunction(() => document.documentElement.lang === 'en');
+const manifest = JSON.parse((await import('node:fs')).readFileSync(resolve(dist, 'manifest.json'), 'utf8'));
+check(manifest.default_locale === 'en' && manifest.name === '__MSG_extName__', 'manifest uses chrome.i18n placeholders');
+check((await import('node:fs')).existsSync(resolve(dist, '_locales/nl/messages.json')), '_locales/nl/messages.json is shipped');
+check(await opt.evaluate(() => chrome.i18n.getMessage('extName').length > 0), 'chrome.i18n resolves the extension name');
+
 await page.screenshot({ path: resolve(outDir, 'viewer.png') });
 await opt.screenshot({ path: resolve(outDir, 'options.png'), fullPage: true });
 

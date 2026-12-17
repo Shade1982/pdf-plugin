@@ -1,3 +1,4 @@
+import { currentLocale } from './i18n';
 import type { DateFormat } from './types';
 
 function pad(n: number): string {
@@ -28,7 +29,7 @@ export function formatDateTime(date: Date, format: DateFormat, includeTime = tru
       const opts: Intl.DateTimeFormatOptions = includeTime
         ? { dateStyle: 'medium', timeStyle: 'short' }
         : { dateStyle: 'medium' };
-      return new Intl.DateTimeFormat(undefined, opts).format(date);
+      return new Intl.DateTimeFormat(currentLocale(), opts).format(date);
     }
   }
 }

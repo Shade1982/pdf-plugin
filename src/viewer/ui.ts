@@ -10,6 +10,7 @@ export function toast(message: string, kind: 'info' | 'error' = 'info', ms = 350
 }
 
 export { el, $ } from '../shared/dom';
+import { t } from '../shared/i18n';
 import { el } from '../shared/dom';
 
 export interface DialogHandle<T> {
@@ -27,7 +28,7 @@ export function openDialog<T = void>(title: string, opts: { width?: string } = {
   const result = new Promise<T | undefined>((r) => (resolve = r));
   const body = el('div', { class: 'dlg-body' });
   const footer = el('div', { class: 'dlg-footer' });
-  const closeBtn = el('button', { class: 'tb icon', title: 'Close', text: '✕' });
+  const closeBtn = el('button', { class: 'tb icon', title: t('close'), text: '✕' });
   const dialog = el('dialog', { class: 'dlg' }, [
     el('div', { class: 'dlg-header' }, [el('span', { text: title }), closeBtn]),
     body,
@@ -55,11 +56,11 @@ export function openDialog<T = void>(title: string, opts: { width?: string } = {
   return { dialog, body, footer, close, result };
 }
 
-export async function confirmDialog(title: string, message: string, okLabel = 'OK'): Promise<boolean> {
+export async function confirmDialog(title: string, message: string, okLabel = t('ok')): Promise<boolean> {
   const h = openDialog<boolean>(title, { width: '420px' });
   h.body.append(el('p', { text: message }));
   h.footer.append(
-    el('button', { text: 'Cancel', onclick: () => h.close(false)}),
+    el('button', { text: t('cancel'), onclick: () => h.close(false) }),
     el('button', { class: 'primary', text: okLabel, onclick: () => h.close(true)}),
   );
   return (await h.result) ?? false;
@@ -72,9 +73,9 @@ export async function promptDialog(title: string, label: string, initial = '', m
     : el('input', { type: 'text', style: 'width:100%' });
   input.value = initial;
   h.body.append(el('div', { class: 'field' }, [el('label', { text: label }), input]));
-  const ok = el('button', { class: 'primary', text: 'OK' });
+  const ok = el('button', { class: 'primary', text: t('ok') });
   ok.addEventListener('click', () => h.close(input.value));
-  h.footer.append(el('button', { text: 'Cancel', onclick: () => h.close() }), ok);
+  h.footer.append(el('button', { text: t('cancel'), onclick: () => h.close() }), ok);
   input.addEventListener('keydown', (e) => {
     const ke = e as KeyboardEvent;
     if (ke.key === 'Enter' && (!multiline || ke.ctrlKey)) {

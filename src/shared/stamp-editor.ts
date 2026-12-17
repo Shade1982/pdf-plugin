@@ -1,4 +1,5 @@
 import { el } from './dom';
+import { t } from './i18n';
 import { renderStamp } from './stamps';
 import type { Settings, StampShape, StampTemplate } from './types';
 
@@ -19,7 +20,7 @@ export function createStampEditor(initial: StampTemplate, settings: Pick<Setting
     listeners.forEach((f) => f());
   };
 
-  const label = el('input', { type: 'text', maxlength: 24, placeholder: 'e.g. REVIEWED', style: 'width:100%' });
+  const label = el('input', { type: 'text', maxlength: 24, placeholder: t('stampTextPlaceholder'), style: 'width:100%' });
   label.value = state.label;
   label.addEventListener('input', () => {
     state.label = label.value.toUpperCase();
@@ -38,7 +39,7 @@ export function createStampEditor(initial: StampTemplate, settings: Pick<Setting
       });
       colors.append(b);
     }
-    const custom = el('input', { type: 'color', title: 'Custom colour' });
+    const custom = el('input', { type: 'color', title: t('stampCustomColour') });
     custom.value = state.color;
     custom.addEventListener('input', () => {
       state.color = custom.value;
@@ -50,8 +51,8 @@ export function createStampEditor(initial: StampTemplate, settings: Pick<Setting
   renderColors();
 
   const shape = el('select');
-  for (const [v, t] of [['rounded', 'Rounded border'], ['rect', 'Square border'], ['none', 'No border']] as Array<[StampShape, string]>) {
-    shape.append(el('option', { value: v, text: t }));
+  for (const [v, text] of [['rounded', t('stampBorderRounded')], ['rect', t('stampBorderRect')], ['none', t('stampBorderNone')]] as Array<[StampShape, string]>) {
+    shape.append(el('option', { value: v, text }));
   }
   shape.value = state.shape;
   shape.addEventListener('change', () => {
@@ -77,7 +78,7 @@ export function createStampEditor(initial: StampTemplate, settings: Pick<Setting
 
   function update() {
     try {
-      const r = renderStamp({ template: state, settings, comment: state.askComment ? 'Comment appears here' : '' }, 2);
+      const r = renderStamp({ template: state, settings, comment: state.askComment ? t('stampCommentPreview') : '' }, 2);
       preview.src = r.dataUrl;
     } catch {
       /* ignore preview errors */
@@ -85,18 +86,18 @@ export function createStampEditor(initial: StampTemplate, settings: Pick<Setting
   }
 
   const root = el('div', {}, [
-    el('div', { class: 'field' }, [el('label', { text: 'Stamp text' }), label]),
+    el('div', { class: 'field' }, [el('label', { text: t('stampText') }), label]),
     el('div', { class: 'row', style: 'gap:24px; align-items:flex-start' }, [
-      el('div', { class: 'field' }, [el('label', { text: 'Colour' }), colors]),
-      el('div', { class: 'field' }, [el('label', { text: 'Border' }), shape]),
+      el('div', { class: 'field' }, [el('label', { text: t('colour') }), colors]),
+      el('div', { class: 'field' }, [el('label', { text: t('stampBorder') }), shape]),
     ]),
     el('div', { class: 'field' }, [
-      el('label', { text: 'Dynamic content' }),
-      check('showName', 'Include my name', 'Taken from Settings → Your name'),
-      check('showDateTime', 'Include date and time', 'Inserted at the moment the stamp is applied'),
-      check('askComment', 'Ask for a comment when applying', 'e.g. the reason for a rejection'),
+      el('label', { text: t('stampDynamicContent') }),
+      check('showName', t('stampIncludeName'), t('stampIncludeNameHelp')),
+      check('showDateTime', t('stampIncludeDate'), t('stampIncludeDateHelp')),
+      check('askComment', t('stampAskComment'), t('stampAskCommentHelp')),
     ]),
-    el('div', { class: 'field' }, [el('label', { text: 'Preview' }), previewWrap]),
+    el('div', { class: 'field' }, [el('label', { text: t('preview') }), previewWrap]),
   ]);
   update();
 

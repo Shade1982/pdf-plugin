@@ -1,3 +1,4 @@
+import { t } from '../shared/i18n';
 import * as pdfjs from 'pdfjs-dist';
 import type { PDFDocumentProxy } from 'pdfjs-dist';
 // pdf_viewer.mjs reads `globalThis.pdfjsLib`, which pdf.mjs sets as a side effect,
@@ -36,7 +37,7 @@ export async function loadPdf(
     enableXfa: true,
   });
   task.onPassword = (update: (pw: string) => void, reason: number) => {
-    const ask = options.password ?? (async () => prompt(reason === pdfjs.PasswordResponses.INCORRECT_PASSWORD ? 'Incorrect password. Try again:' : 'This PDF is password protected. Enter password:'));
+    const ask = options.password ?? (async () => prompt(reason === pdfjs.PasswordResponses.INCORRECT_PASSWORD ? t('passwordIncorrect') : t('passwordPrompt')));
     void ask().then((pw) => {
       if (pw === null) task.destroy();
       else update(pw);

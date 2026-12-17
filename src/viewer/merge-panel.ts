@@ -1,5 +1,6 @@
 import { mergePdfs, pdfPageCount, type MergeSource } from '../pdf/edit';
 import { el } from '../shared/dom';
+import { t } from '../shared/i18n';
 import { putHandoff } from '../shared/handoff';
 import { sendToBackground } from '../shared/messages';
 import { stripPdfExtension } from '../shared/url';
@@ -46,11 +47,11 @@ export interface MergePanelOptions {
 }
 
 export async function showMergePanel(panel: SidePanel, opts: MergePanelOptions): Promise<void> {
-  const { body, footer } = panel.open('Combine PDFs');
+  const { body, footer } = panel.open(t('mergeTitle'));
   const items: MergeItem[] = [];
   let nextId = 1;
   const list = el('ul', { class: 'merge-list' });
-  const info = el('p', { class: 'muted', text: 'Add files, drag to reorder, optionally choose page ranges (e.g. 1-3, 5).' });
+  const info = el('p', { class: 'muted', text: t('mergeInfo') });
   body.append(info, list);
 
   const addBytes = async (name: string, bytes: Uint8Array) => {
@@ -58,40 +59,40 @@ export async function showMergePanel(panel: SidePanel, opts: MergePanelOptions):
       const pages = await pdfPageCount(bytes);
       items.push({ id: nextId++, name, bytes, pages, range: '' });
     } catch {
-      toast(`${name} is not a valid PDF`, 'error');
+      toast(t('mergeInvalidPdf', name), 'error');
     }
   };
 
   const render = () => {
     list.innerHTML = '';
     items.forEach((item, index) => {
-      const range = el('input', { class: 'range', type: 'text', placeholder: `1-${item.pages}`, title: 'Page range' });
+      const range = el('input', { class: 'range', type: 'text', placeholder: `1-${item.pages}`, title: t('mergePageRange') });
       range.value = item.range;
       range.addEventListener('input', () => {
         item.range = range.value;
         range.style.borderColor = !range.value || parsePageRange(range.value, item.pages) ? '' : 'var(--danger)';
       });
-      const up = el('button', { text: '▲', title: 'Move up' });
+      const up = el('button', { text: '▲', title: t('mergeMoveUp') });
       up.disabled = index === 0;
       up.addEventListener('click', () => {
         [items[index - 1], items[index]] = [items[index]!, items[index - 1]!];
         render();
       });
-      const down = el('button', { text: '▼', title: 'Move down' });
+      const down = el('button', { text: '▼', title: t('mergeMoveDown') });
       down.disabled = index === items.length - 1;
       down.addEventListener('click', () => {
         [items[index + 1], items[index]] = [items[index]!, items[index + 1]!];
         render();
       });
-      const rm = el('button', { text: '✕', title: 'Remove', class: 'danger' });
+      const rm = el('button', { text: '✕', title: t('remove'), class: 'danger' });
       rm.addEventListener('click', () => {
         items.splice(index, 1);
         render();
       });
       const li = el('li', { draggable: 'true', 'data-id': item.id }, [
-        el('span', { text: '☰', class: 'muted', title: 'Drag to reorder' }),
+        el('span', { text: '☰', class: 'muted', title: t('mergeDrag') }),
         el('span', { class: 'name', text: item.name, title: item.name }),
-        el('span', { class: 'pages', text: `${item.pages} p.` }),
+        el('span', { class: 'pages', text: t('mergePages', item.pages) }),
         range,
         up,
         down,
@@ -117,23 +118,23 @@ export async function showMergePanel(panel: SidePanel, opts: MergePanelOptions):
     });
     mergeBtn.disabled = items.length < 1;
     const total = items.reduce((n, i) => n + ((i.range && parsePageRange(i.range, i.pages)?.length) || i.pages), 0);
-    summary.textContent = items.length ? `${items.length} file${items.length === 1 ? '' : 's'}, ${total} pages` : '';
+    summary.textContent = items.length ? t('mergeSummary', items.length, total) : '';
   };
 
-  const addBtn = el('button', { text: '+ Add files' });
+  const addBtn = el('button', { text: t('mergeAddFiles') });
   addBtn.addEventListener('click', async () => {
     const files = await opts.pickFiles();
     for (const f of files) await addBytes(f.name, await readFileBytes(f));
     render();
   });
   const summary = el('span', { class: 'muted', style: 'flex:1; font-size:12px' });
-  const mergeBtn = el('button', { class: 'primary', text: 'Combine' });
+  const mergeBtn = el('button', { class: 'primary', text: t('mergeButton') });
   const openAfter = el('input', { type: 'checkbox', checked: true });
   const nameInput = el('input', { type: 'text', style: 'width:100%', placeholder: 'combined.pdf' });
   body.append(
     el('div', { class: 'row', style: 'margin-top:10px' }, [addBtn, summary]),
-    el('div', { class: 'field', style: 'margin-top:16px' }, [el('label', { text: 'Output file name' }), nameInput]),
-    el('label', { class: 'row' }, [openAfter, 'Open result in a new tab (otherwise download)']),
+    el('div', { class: 'field', style: 'margin-top:16px' }, [el('label', { text: t('mergeOutputName') }), nameInput]),
+    el('label', { class: 'row' }, [openAfter, t('mergeOpenAfter')]),
   );
 
   mergeBtn.addEventListener('click', async () => {
@@ -142,16 +143,16 @@ export async function showMergePanel(panel: SidePanel, opts: MergePanelOptions):
       let pages: number[] | undefined;
       if (item.range.trim()) {
         const parsed = parsePageRange(item.range, item.pages);
-        if (!parsed) return toast(`Invalid page range for ${item.name}`, 'error');
+        if (!parsed) return toast(t('mergeInvalidRange', item.name), 'error');
         pages = parsed;
       }
       sources.push({ name: item.name, bytes: item.bytes, pages });
     }
     mergeBtn.disabled = true;
-    mergeBtn.textContent = 'Combining…';
+    mergeBtn.textContent = t('mergeWorking');
     try {
       const merged = await mergePdfs(sources);
-      const name = (nameInput.value.trim() || `${stripPdfExtension(items[0]!.name)}-combined`).replace(/\.pdf$/i, '') + '.pdf';
+      const name = (nameInput.value.trim() || `${stripPdfExtension(items[0]!.name)}-${t('mergeSuffix')}`).replace(/\.pdf$/i, '') + '.pdf';
       if (openAfter.checked) {
         const id = await putHandoff(name, merged);
         const res = await sendToBackground({ type: 'open-viewer', docId: id });
@@ -159,12 +160,12 @@ export async function showMergePanel(panel: SidePanel, opts: MergePanelOptions):
       } else {
         downloadBytes(merged, name);
       }
-      toast(`Combined ${sources.length} file${sources.length === 1 ? '' : 's'}`);
+      toast(t('mergeDone', sources.length));
     } catch (e) {
-      toast(`Combine failed: ${(e as Error).message}`, 'error');
+      toast(t('mergeFailed', (e as Error).message), 'error');
     } finally {
       mergeBtn.disabled = false;
-      mergeBtn.textContent = 'Combine';
+      mergeBtn.textContent = t('mergeButton');
     }
   });
   footer.append(mergeBtn);

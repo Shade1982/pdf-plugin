@@ -2,6 +2,7 @@ import type { PDFDocumentProxy } from 'pdfjs-dist';
 import { pickProvider } from '../ai/providers';
 import { extractText } from '../pdf/text';
 import { el } from '../shared/dom';
+import { t } from '../shared/i18n';
 import { markdownToHtml } from '../shared/markdown';
 import { getSettings } from '../shared/storage';
 import { toast } from './ui';
@@ -13,7 +14,7 @@ export class SidePanel {
     this.host.innerHTML = '';
     const body = el('div', { class: 'panel-body' });
     const footer = el('div', { class: 'panel-footer' });
-    const close = el('button', { class: 'tb icon', text: '✕', title: 'Close panel' });
+    const close = el('button', { class: 'tb icon', text: '✕', title: t('closePanel') });
     close.addEventListener('click', () => this.close());
     this.host.append(el('header', {}, [el('span', { text: title }), close]), body, footer);
     this.host.classList.remove('hidden');
@@ -34,15 +35,15 @@ export class SidePanel {
 
 /** Runs the AI summary flow into the side panel. */
 export async function showSummaryPanel(panel: SidePanel, pdf: PDFDocumentProxy, title: string): Promise<void> {
-  const { body, footer } = panel.open('AI summary');
+  const { body, footer } = panel.open(t('summaryTitle'));
   const settings = await getSettings();
-  const status = el('div', { class: 'summary-meta' }, [el('span', { class: 'spinner' }), 'Extracting text…']);
+  const status = el('div', { class: 'summary-meta' }, [el('span', { class: 'spinner' }), t('summaryExtracting')]);
   const out = el('div', { class: 'summary' });
   body.append(status, out);
 
   const controller = new AbortController();
   panel.onClose = () => controller.abort();
-  const cancel = el('button', { text: 'Cancel' });
+  const cancel = el('button', { text: t('cancel') });
   cancel.addEventListener('click', () => controller.abort());
   footer.append(cancel);
 
@@ -51,11 +52,11 @@ export async function showSummaryPanel(panel: SidePanel, pdf: PDFDocumentProxy, 
     if (!provider) {
       status.innerHTML = '';
       out.append(
-        el('p', { text: 'No AI provider is available.' }),
+        el('p', { text: t('summaryNoProvider') }),
         el('p', { class: 'muted' }, [
-          'Your browser does not expose a built-in AI model (Edge/Chrome Prompt or Summarizer API). You can configure an OpenAI-compatible endpoint in ',
-          el('a', { href: '#', text: 'Settings', onclick: (e: Event) => { e.preventDefault(); chrome.runtime.openOptionsPage(); } }),
-          '.',
+          t('summaryNoProviderHelpBefore'),
+          el('a', { href: '#', text: t('settings'), onclick: (e: Event) => { e.preventDefault(); chrome.runtime.openOptionsPage(); } }),
+          t('summaryNoProviderHelpAfter'),
         ]),
       );
       footer.innerHTML = '';
@@ -64,12 +65,12 @@ export async function showSummaryPanel(panel: SidePanel, pdf: PDFDocumentProxy, 
     const extracted = await extractText(pdf);
     if (!extracted.text.trim()) {
       status.innerHTML = '';
-      out.append(el('p', { text: 'This PDF has no extractable text (it may be a scanned image).' }));
+      out.append(el('p', { text: t('summaryNoText') }));
       footer.innerHTML = '';
       return;
     }
     status.innerHTML = '';
-    status.append(el('span', { class: 'spinner' }), `Summarising ${extracted.pages} page${extracted.pages === 1 ? '' : 's'} with ${provider.label}…`);
+    status.append(el('span', { class: 'spinner' }), t('summaryWorking', extracted.pages, t(provider.labelKey)));
 
     const result = await provider.summarize(
       {
@@ -82,23 +83,23 @@ export async function showSummaryPanel(panel: SidePanel, pdf: PDFDocumentProxy, 
       },
       settings,
     );
-    out.innerHTML = markdownToHtml(result.markdown || '_No summary returned._');
-    status.textContent = `${result.provider}${extracted.truncated ? ' · text truncated for length' : ''}`;
+    out.innerHTML = markdownToHtml(result.markdown || t('summaryEmpty'));
+    status.textContent = `${result.provider}${extracted.truncated ? ` · ${t('summaryTruncated')}` : ''}`;
     footer.innerHTML = '';
-    const copy = el('button', { text: 'Copy' });
+    const copy = el('button', { text: t('copy') });
     copy.addEventListener('click', async () => {
       await navigator.clipboard.writeText(result.markdown);
-      toast('Summary copied');
+      toast(t('summaryCopied'));
     });
-    const again = el('button', { text: 'Regenerate' });
+    const again = el('button', { text: t('summaryRegenerate') });
     again.addEventListener('click', () => void showSummaryPanel(panel, pdf, title));
     footer.append(copy, again);
   } catch (e) {
     if (controller.signal.aborted) {
-      status.textContent = 'Cancelled.';
+      status.textContent = t('summaryCancelled');
     } else {
       status.textContent = '';
-      out.append(el('p', { class: 'danger', text: `Summary failed: ${(e as Error).message}` }));
+      out.append(el('p', { class: 'danger', text: t('summaryFailed', (e as Error).message) }));
     }
     footer.innerHTML = '';
   }

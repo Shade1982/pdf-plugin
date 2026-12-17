@@ -1,4 +1,5 @@
 import { SIGNATURE_FONTS, canvasToSignature, imageFileToSignature, renderTypedSignature, trimCanvas, type SignatureImage } from '../shared/signature';
+import { currentLocale, t } from '../shared/i18n';
 import { addSignature, getSignatures, removeSignature, uid } from '../shared/storage';
 import type { SavedSignature, SignatureKind } from '../shared/types';
 import { el, openDialog, toast } from './ui';
@@ -14,24 +15,24 @@ const INK_COLORS = ['#101828', '#1a3fa8', '#0b6b3a', '#8b1d1d'];
  * uploading. Resolves with the chosen image (already saved if requested).
  */
 export async function openSignatureDialog(kind: SignatureKind = 'signature'): Promise<SignatureChoice | undefined> {
-  const h = openDialog<SignatureChoice>(kind === 'initials' ? 'Add initials' : 'Add signature', { width: '620px' });
+  const h = openDialog<SignatureChoice>(kind === 'initials' ? t('sigAddInitials') : t('sigAddSignature'), { width: '620px' });
   const saved = (await getSignatures()).filter((s) => s.kind === kind);
 
   const tabs = el('div', { class: 'tabs' });
   const panes = el('div');
   const tabDefs: Array<{ id: string; label: string; build: () => HTMLElement }> = [];
-  if (saved.length) tabDefs.push({ id: 'saved', label: `Saved (${saved.length})`, build: () => buildSaved() });
+  if (saved.length) tabDefs.push({ id: 'saved', label: t('sigTabSaved', saved.length), build: () => buildSaved() });
   tabDefs.push(
-    { id: 'draw', label: 'Draw', build: () => buildDraw() },
-    { id: 'type', label: 'Type', build: () => buildType() },
-    { id: 'upload', label: 'Image', build: () => buildUpload() },
+    { id: 'draw', label: t('sigTabDraw'), build: () => buildDraw() },
+    { id: 'type', label: t('sigTabType'), build: () => buildType() },
+    { id: 'upload', label: t('sigTabImage'), build: () => buildUpload() },
   );
 
   let currentImage: SignatureImage | null = null;
   let activeId = tabDefs[0]!.id;
   const saveCheck = el('input', { type: 'checkbox', checked: true });
-  const nameInput = el('input', { type: 'text', placeholder: kind === 'initials' ? 'Initials name' : 'Signature name', style: 'width:180px' });
-  const apply = el('button', { class: 'primary', text: 'Apply' });
+  const nameInput = el('input', { type: 'text', placeholder: kind === 'initials' ? t('sigInitialsNamePlaceholder') : t('sigNamePlaceholder'), style: 'width:180px' });
+  const apply = el('button', { class: 'primary', text: t('apply') });
   apply.disabled = true;
 
   function setImage(img: SignatureImage | null) {
@@ -53,12 +54,12 @@ export async function openSignatureDialog(kind: SignatureKind = 'signature'): Pr
   }
 
   const saveRow = el('div', { class: 'row', style: 'margin-top:12px' }, [
-    el('label', { class: 'row' }, [saveCheck, 'Save for later use']),
+    el('label', { class: 'row' }, [saveCheck, t('sigSaveForLater')]),
     nameInput,
   ]);
 
   h.body.append(tabs, panes, saveRow);
-  h.footer.append(el('button', { text: 'Cancel', onclick: () => h.close() }), apply);
+  h.footer.append(el('button', { text: t('cancel'), onclick: () => h.close() }), apply);
 
   apply.addEventListener('click', async () => {
     if (!currentImage) return;
@@ -66,14 +67,14 @@ export async function openSignatureDialog(kind: SignatureKind = 'signature'): Pr
       const sig: SavedSignature = {
         id: uid(),
         kind,
-        name: nameInput.value.trim() || `${kind === 'initials' ? 'Initials' : 'Signature'} ${new Date().toLocaleDateString()}`,
+        name: nameInput.value.trim() || t(kind === 'initials' ? 'sigDefaultInitialsName' : 'sigDefaultName', new Date().toLocaleDateString(currentLocale())),
         dataUrl: currentImage.dataUrl,
         width: currentImage.width,
         height: currentImage.height,
         createdAt: Date.now(),
       };
       await addSignature(sig);
-      toast('Signature saved');
+      toast(t('sigSaved'));
     }
     h.close({ image: currentImage });
   });
@@ -86,7 +87,7 @@ export async function openSignatureDialog(kind: SignatureKind = 'signature'): Pr
         el('img', { src: s.dataUrl, alt: s.name }),
         el('div', { class: 'name', text: s.name }),
       ]);
-      const rm = el('button', { class: 'remove danger', text: '✕', title: 'Delete' });
+      const rm = el('button', { class: 'remove danger', text: '✕', title: t('delete') });
       rm.addEventListener('click', async (e) => {
         e.stopPropagation();
         await removeSignature(s.id);
@@ -102,7 +103,7 @@ export async function openSignatureDialog(kind: SignatureKind = 'signature'): Pr
       item.addEventListener('dblclick', () => h.close({ image: { dataUrl: s.dataUrl, width: s.width, height: s.height } }));
       grid.append(item);
     }
-    return el('div', {}, [el('p', { class: 'muted', text: 'Click a saved item, then Apply (or double-click).' }), grid]);
+    return el('div', {}, [el('p', { class: 'muted', text: t('sigSavedHint') }), grid]);
   }
 
   // ---------- Draw ----------
@@ -178,14 +179,14 @@ export async function openSignatureDialog(kind: SignatureKind = 'signature'): Pr
       });
       colors.append(b);
     }
-    const clear = el('button', { text: 'Clear' });
+    const clear = el('button', { text: t('sigClear') });
     clear.addEventListener('click', () => {
       ctx.clearRect(0, 0, canvas.width, canvas.height);
       hasInk = false;
       setImage(null);
     });
     return el('div', {}, [
-      el('p', { class: 'muted', text: 'Draw your signature with the mouse, pen or finger.' }),
+      el('p', { class: 'muted', text: t('sigDrawHint') }),
       wrap,
       el('div', { class: 'row', style: 'margin-top:8px; justify-content: space-between' }, [colors, clear]),
     ]);
@@ -193,13 +194,13 @@ export async function openSignatureDialog(kind: SignatureKind = 'signature'): Pr
 
   // ---------- Type ----------
   function buildType(): HTMLElement {
-    const input = el('input', { type: 'text', placeholder: kind === 'initials' ? 'Your initials' : 'Your name', style: 'width:100%' });
-    const preview = el('div', { class: 'sig-preview' }, [el('span', { class: 'muted', text: 'Preview' })]);
+    const input = el('input', { type: 'text', placeholder: kind === 'initials' ? t('sigYourInitials') : t('sigYourName'), style: 'width:100%' });
+    const preview = el('div', { class: 'sig-preview' }, [el('span', { class: 'muted', text: t('preview') })]);
     let font = SIGNATURE_FONTS[0]!;
     let color = INK_COLORS[0]!;
     const fontRow = el('div', { class: 'row', style: 'flex-wrap:wrap' });
     for (const f of SIGNATURE_FONTS) {
-      const b = el('button', { text: f.label, style: `font-family:${f.css}; font-size:18px`, class: f === font ? 'active primary' : '' });
+      const b = el('button', { text: t(f.labelKey), style: `font-family:${f.css}; font-size:18px`, class: f === font ? 'active primary' : '' });
       b.addEventListener('click', () => {
         font = f;
         fontRow.querySelectorAll('button').forEach((x) => x.classList.toggle('primary', x === b));
@@ -221,7 +222,7 @@ export async function openSignatureDialog(kind: SignatureKind = 'signature'): Pr
       const text = input.value.trim();
       preview.innerHTML = '';
       if (!text) {
-        preview.append(el('span', { class: 'muted', text: 'Preview' }));
+        preview.append(el('span', { class: 'muted', text: t('preview') }));
         return setImage(null);
       }
       const img = renderTypedSignature(text, font.css, color);
@@ -233,8 +234,8 @@ export async function openSignatureDialog(kind: SignatureKind = 'signature'): Pr
     setTimeout(() => input.focus(), 0);
     return el('div', {}, [
       el('div', { class: 'field' }, [input]),
-      el('div', { class: 'field' }, [el('label', { text: 'Style' }), fontRow]),
-      el('div', { class: 'field' }, [el('label', { text: 'Colour' }), colors]),
+      el('div', { class: 'field' }, [el('label', { text: t('style') }), fontRow]),
+      el('div', { class: 'field' }, [el('label', { text: t('colour') }), colors]),
       preview,
     ]);
   }
@@ -243,7 +244,7 @@ export async function openSignatureDialog(kind: SignatureKind = 'signature'): Pr
   function buildUpload(): HTMLElement {
     const file = el('input', { type: 'file', accept: 'image/*' });
     const removeWhite = el('input', { type: 'checkbox', checked: true });
-    const preview = el('div', { class: 'sig-preview' }, [el('span', { class: 'muted', text: 'Choose an image of your signature' })]);
+    const preview = el('div', { class: 'sig-preview' }, [el('span', { class: 'muted', text: t('sigChooseImage') })]);
     let lastFile: File | null = null;
     const render = async () => {
       if (!lastFile) return;
@@ -259,7 +260,7 @@ export async function openSignatureDialog(kind: SignatureKind = 'signature'): Pr
     removeWhite.addEventListener('change', () => void render());
     return el('div', {}, [
       el('div', { class: 'field' }, [file]),
-      el('label', { class: 'row', style: 'margin-bottom:10px' }, [removeWhite, 'Make white background transparent']),
+      el('label', { class: 'row', style: 'margin-bottom:10px' }, [removeWhite, t('sigRemoveWhite')]),
       preview,
     ]);
   }

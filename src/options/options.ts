@@ -1,6 +1,7 @@
 import { builtinProvider, customProvider } from '../ai/providers';
 import { $, el } from '../shared/dom';
-import { BUILTIN_STAMPS, renderStamp } from '../shared/stamps';
+import { initI18n, localizeDom, t } from '../shared/i18n';
+import { getBuiltinStamps, renderStamp } from '../shared/stamps';
 import {
   getCustomStamps,
   getHiddenBuiltinStamps,
@@ -24,7 +25,7 @@ function bindText(id: string, key: keyof Settings) {
   input.value = String(settings[key]);
   input.addEventListener('change', async () => {
     settings = await saveSettings({ [key]: input.value } as Partial<Settings>);
-    toast('Saved');
+    toast(t('saved'));
     void renderStamps();
   });
 }
@@ -33,7 +34,8 @@ function bindSelect(id: string, key: keyof Settings) {
   input.value = String(settings[key]);
   input.addEventListener('change', async () => {
     settings = await saveSettings({ [key]: input.value } as Partial<Settings>);
-    toast('Saved');
+    if (key === 'language') return location.reload();
+    toast(t('saved'));
     void renderStamps();
     updateAiVisibility();
   });
@@ -43,7 +45,7 @@ function bindCheck(id: string, key: keyof Settings) {
   input.checked = Boolean(settings[key]);
   input.addEventListener('change', async () => {
     settings = await saveSettings({ [key]: input.checked } as Partial<Settings>);
-    toast('Saved');
+    toast(t('saved'));
     void renderStamps();
   });
 }
@@ -56,10 +58,10 @@ async function renderStamps() {
   const [custom, hidden] = await Promise.all([getCustomStamps(), getHiddenBuiltinStamps()]);
   const now = new Date();
 
-  for (const tpl of BUILTIN_STAMPS) {
+  for (const tpl of getBuiltinStamps()) {
     const isHidden = hidden.includes(tpl.id);
-    const img = renderStamp({ template: tpl, settings, now, comment: tpl.askComment ? 'Comment…' : '' }, 2);
-    const toggle = el('button', { text: isHidden ? 'Show' : 'Hide' });
+    const img = renderStamp({ template: tpl, settings, now, comment: tpl.askComment ? t('stampCommentPreview') : '' }, 2);
+    const toggle = el('button', { text: isHidden ? t('stampShow') : t('stampHide') });
     toggle.addEventListener('click', async () => {
       const next = isHidden ? hidden.filter((h) => h !== tpl.id) : [...hidden, tpl.id];
       await saveHiddenBuiltinStamps(next);
@@ -68,14 +70,14 @@ async function renderStamps() {
     list.append(
       el('div', { class: `stamp-row ${isHidden ? 'hidden-stamp' : ''}` }, [
         el('img', { src: img.dataUrl, alt: tpl.label }),
-        el('div', { class: 'controls' }, [el('span', { text: 'Built-in' }), el('div', { class: 'buttons' }, [toggle])]),
+        el('div', { class: 'controls' }, [el('span', { text: t('stampBuiltin') }), el('div', { class: 'buttons' }, [toggle])]),
       ]),
     );
   }
 
   for (const tpl of custom) {
-    const img = renderStamp({ template: tpl, settings, now, comment: tpl.askComment ? 'Comment…' : '' }, 2);
-    const edit = el('button', { text: 'Edit' });
+    const img = renderStamp({ template: tpl, settings, now, comment: tpl.askComment ? t('stampCommentPreview') : '' }, 2);
+    const edit = el('button', { text: t('edit') });
     edit.addEventListener('click', async () => {
       const updated = await openStampEditorDialog(tpl);
       if (!updated) return;
@@ -83,9 +85,9 @@ async function renderStamps() {
       await saveCustomStamps(all.map((s) => (s.id === tpl.id ? updated : s)));
       void renderStamps();
     });
-    const del = el('button', { text: 'Delete', class: 'danger' });
+    const del = el('button', { text: t('delete'), class: 'danger' });
     del.addEventListener('click', async () => {
-      if (!(await confirmDialog('Delete stamp', `Delete the "${tpl.label}" stamp?`, 'Delete'))) return;
+      if (!(await confirmDialog(t('delete'), t('stampDeleteConfirm', tpl.label), t('delete')))) return;
       const all = await getCustomStamps();
       await saveCustomStamps(all.filter((s) => s.id !== tpl.id));
       void renderStamps();
@@ -93,7 +95,7 @@ async function renderStamps() {
     list.append(
       el('div', { class: 'stamp-row' }, [
         el('img', { src: img.dataUrl, alt: tpl.label }),
-        el('div', { class: 'controls' }, [el('span', { text: 'Custom' }), el('div', { class: 'buttons' }, [edit, del])]),
+        el('div', { class: 'controls' }, [el('span', { text: t('stampCustom') }), el('div', { class: 'buttons' }, [edit, del])]),
       ]),
     );
   }
@@ -105,7 +107,7 @@ $('addStamp').addEventListener('click', async () => {
   const all = await getCustomStamps();
   all.push(created);
   await saveCustomStamps(all);
-  toast('Stamp saved');
+  toast(t('stampSaved'));
   void renderStamps();
 });
 
@@ -117,7 +119,7 @@ async function renderSignatures() {
   const sigs = await getSignatures();
   $('noSignatures').classList.toggle('hidden', sigs.length > 0);
   for (const s of sigs) {
-    const rm = el('button', { class: 'remove danger', text: '✕', title: 'Delete' });
+    const rm = el('button', { class: 'remove danger', text: '✕', title: t('delete') });
     rm.addEventListener('click', async () => {
       await removeSignature(s.id);
       void renderSignatures();
@@ -125,7 +127,7 @@ async function renderSignatures() {
     grid.append(
       el('div', { class: 'saved-item', style: 'cursor:default' }, [
         el('img', { src: s.dataUrl, alt: s.name }),
-        el('div', { class: 'name', text: `${s.name}${s.kind === 'initials' ? ' (initials)' : ''}` }),
+        el('div', { class: 'name', text: `${s.name}${s.kind === 'initials' ? ` ${t('sigInitialsSuffix')}` : ''}` }),
         rm,
       ]),
     );
@@ -141,21 +143,21 @@ function updateAiVisibility() {
 async function showBuiltinStatus() {
   const ok = await builtinProvider.available(settings);
   $('builtinStatus').textContent = ok
-    ? '✅ Built-in browser AI detected (Prompt / Summarizer API).'
-    : 'ℹ️ Built-in browser AI not detected in this browser. In Edge/Chrome Canary enable it via edge://flags or chrome://flags ("Prompt API for Gemini Nano" / "Summarization API"), otherwise configure an endpoint below.';
+    ? t('optAiBuiltinOk')
+    : t('optAiBuiltinMissing');
 }
 
 $('testAi').addEventListener('click', async () => {
   const out = $('testResult');
-  out.textContent = 'Testing…';
+  out.textContent = t('optAiTesting');
   try {
     const r = await customProvider.summarize(
       { text: 'This is a connectivity test. Reply with the single word OK.', title: 'test' },
       { ...settings, aiEndpoint: $<HTMLInputElement>('aiEndpoint').value, aiModel: $<HTMLInputElement>('aiModel').value, aiApiKey: $<HTMLInputElement>('aiApiKey').value },
     );
-    out.textContent = `✅ Connected (${r.provider}).`;
+    out.textContent = t('optAiTestOk', r.provider);
   } catch (e) {
-    out.textContent = `❌ ${(e as Error).message}`;
+    out.textContent = t('optAiTestFail', (e as Error).message);
   }
 });
 
@@ -163,6 +165,9 @@ $('testAi').addEventListener('click', async () => {
 
 void (async () => {
   settings = await getSettings();
+  await initI18n();
+  localizeDom();
+  bindSelect('language', 'language');
   bindText('userName', 'userName');
   bindSelect('dateFormat', 'dateFormat');
   bindCheck('includeTime', 'includeTime');
