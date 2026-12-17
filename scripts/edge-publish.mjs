@@ -3,11 +3,12 @@
 // https://learn.microsoft.com/microsoft-edge/extensions/update/api/using-addons-api
 //
 // Usage: EDGE_CLIENT_ID=… EDGE_API_KEY=… EDGE_PRODUCT_ID=… node scripts/edge-publish.mjs <zip> [notes-file]
+//        node scripts/edge-publish.mjs --check   (verifies credentials without changing anything)
 import { readFileSync } from 'node:fs';
 
 const [zipPath, notesPath] = process.argv.slice(2);
 const { EDGE_CLIENT_ID, EDGE_API_KEY, EDGE_PRODUCT_ID } = process.env;
-if (!zipPath) fail('Usage: node scripts/edge-publish.mjs <package.zip> [notes.md]');
+if (!zipPath) fail('Usage: node scripts/edge-publish.mjs <package.zip> [notes.md] | --check');
 if (!EDGE_CLIENT_ID || !EDGE_API_KEY || !EDGE_PRODUCT_ID) fail('EDGE_CLIENT_ID, EDGE_API_KEY and EDGE_PRODUCT_ID must be set');
 
 const API = 'https://api.addons.microsoftedge.microsoft.com';
@@ -39,6 +40,15 @@ async function waitFor(operationUrl, label) {
     await new Promise((r) => setTimeout(r, 10_000));
   }
   fail(`${label} timed out`);
+}
+
+if (zipPath === '--check') {
+  // Status lookup of a non-existent operation: bad credentials → 401/403, valid → 404.
+  const res = await fetch(`${base}/operations/00000000-0000-0000-0000-000000000000`, { headers });
+  if (res.status === 401 || res.status === 403) fail(`Credentials rejected (${res.status}): ${await res.text()}`);
+  if (res.status === 400) fail(`Request rejected (${res.status}) – check EDGE_CLIENT_ID / EDGE_PRODUCT_ID format: ${await res.text()}`);
+  console.log(`Credentials accepted (API answered ${res.status} for a probe request). Product ${EDGE_PRODUCT_ID} is reachable.`);
+  process.exit(0);
 }
 
 // 1. Upload the package into the draft submission.
