@@ -1,0 +1,48 @@
+# Winkelvermelding – Nederlands
+
+## Naam (max 45)
+PDF Studio – Bekijken, Ondertekenen, Stempelen
+
+## Korte beschrijving (max 132)
+Open PDF's in de browser, vul in en onderteken, plaats dynamische GOEDGEKEURD/AFGEKEURD-stempels met naam en datum, voeg samen, vat samen en print.
+
+## Beschrijving (max 10 000)
+PDF Studio opent PDF-bestanden rechtstreeks in je browser en voegt de functies toe waar je normaal een desktopprogramma voor nodig hebt – inclusief dynamische goedkeuringsstempels.
+
+OPENEN & LEZEN
+• PDF-links en -downloads openen automatisch in PDF Studio (uit te schakelen).
+• Open lokale bestanden, sleep bestanden naar het venster, zoom, draai, selecteer tekst en zoek in het hele document.
+• Met wachtwoord beveiligde PDF's worden ondersteund.
+
+INVULLEN & ONDERTEKENEN
+• Vul interactieve formuliervelden in.
+• Plaats vrije tekst en vinkjes waar je wilt.
+• Maak je handtekening of initialen door te tekenen (muis, pen of touch), te typen in een handschriftlettertype of een afbeelding te uploaden – en bewaar ze voor later.
+
+DYNAMISCHE STEMPELS
+• Standaard GOEDGEKEURD, AFGEKEURD, GECONTROLEERD, ONTVANGEN, ONDERTEKEND, CONCEPT, DEFINITIEF, VERTROUWELIJK en ONGELDIG.
+• Dynamische stempels bevatten automatisch je naam, de datum en tijd en optioneel een opmerking (bijvoorbeeld de reden van een afkeuring).
+• Maak eigen stempels met eigen tekst, kleur en rand.
+
+SAMENVOEGEN
+• Voeg een willekeurig aantal PDF's samen, wijzig de volgorde en kies paginabereiken. Neem het document dat je bewerkt direct mee.
+
+AI-SAMENVATTING
+• Krijg een gestructureerde samenvatting (overzicht, kernpunten, actiepunten) via de ingebouwde AI van je browser, of koppel je eigen OpenAI-compatibele eindpunt (OpenAI, Azure OpenAI, Ollama, …).
+
+PRINTEN & OPSLAAN
+• Bij printen en opslaan worden ingevulde velden, handtekeningen en stempels in de PDF vastgelegd, zodat elke PDF-lezer ze toont.
+
+PRIVACY
+• Alles draait lokaal in je browser. Geen accounts, geen tracking, geen servers. Documenttekst wordt alleen naar een AI-dienst gestuurd als je die zelf instelt. Zie het privacybeleid voor details.
+
+TALEN
+• Nederlands en Engels; volgt de browsertaal of is handmatig in te stellen.
+
+Open source: https://github.com/Shade1982/pdf-plugin
+
+## Categorie
+Productiviteit
+
+## Zoektermen (max 7)
+pdf, ondertekenen, stempel, goedkeuren, samenvoegen, invullen, viewer

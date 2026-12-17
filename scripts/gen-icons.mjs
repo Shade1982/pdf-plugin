@@ -7,6 +7,7 @@ import sharp from 'sharp';
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const outDir = resolve(root, 'public/icons');
 mkdirSync(outDir, { recursive: true });
+mkdirSync(resolve(root, 'store'), { recursive: true });
 
 const svg = `
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
@@ -24,8 +25,10 @@ const svg = `
   <rect x="44" y="88" width="26" height="6" rx="3" fill="#d93025"/>
 </svg>`;
 
-for (const size of [16, 32, 48, 128]) {
+for (const size of [16, 32, 48, 128, 300]) {
   const png = await sharp(Buffer.from(svg)).resize(size, size).png().toBuffer();
-  writeFileSync(resolve(outDir, `icon${size}.png`), png);
-  console.log(`icon${size}.png`);
+  // 300px is the store logo and is not shipped in the extension itself.
+  const dest = size === 300 ? resolve(root, 'store/store-logo-300.png') : resolve(outDir, `icon${size}.png`);
+  writeFileSync(dest, png);
+  console.log(dest);
 }

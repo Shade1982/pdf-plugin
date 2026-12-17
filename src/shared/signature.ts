@@ -1,9 +1,16 @@
+/** Bundled OFL/Apache handwriting fonts (see public/fonts/LICENSES.md) so typed signatures look the same on every OS. */
 export const SIGNATURE_FONTS: Array<{ id: string; labelKey: string; css: string }> = [
-  { id: 'script', labelKey: 'fontScript', css: '"Segoe Script", "Brush Script MT", "Lucida Handwriting", cursive' },
-  { id: 'brush', labelKey: 'fontBrush', css: '"Brush Script MT", "Segoe Script", "Lucida Handwriting", cursive' },
-  { id: 'handwriting', labelKey: 'fontHandwriting', css: '"Lucida Handwriting", "Segoe Script", "Bradley Hand", cursive' },
-  { id: 'freestyle', labelKey: 'fontFreestyle', css: '"Freestyle Script", "Segoe Print", "Comic Sans MS", cursive' },
+  { id: 'script', labelKey: 'fontScript', css: '"PDF Studio Great Vibes", "Segoe Script", cursive' },
+  { id: 'brush', labelKey: 'fontBrush', css: '"PDF Studio Dancing Script", "Brush Script MT", cursive' },
+  { id: 'handwriting', labelKey: 'fontHandwriting', css: '"PDF Studio Caveat", "Lucida Handwriting", cursive' },
+  { id: 'freestyle', labelKey: 'fontFreestyle', css: '"PDF Studio Homemade Apple", "Segoe Print", cursive' },
 ];
+
+/** Ensures the bundled signature fonts are loaded before drawing to a canvas. */
+export async function ensureSignatureFonts(): Promise<void> {
+  if (typeof document === 'undefined' || !('fonts' in document)) return;
+  await Promise.all(SIGNATURE_FONTS.map((f) => document.fonts.load(`56px ${f.css}`).catch(() => undefined)));
+}
 
 export interface SignatureImage {
   dataUrl: string;

@@ -1,5 +1,26 @@
 @import "./base.css";
 
+@font-face {
+  font-family: "PDF Studio Great Vibes";
+  src: url("/fonts/GreatVibes.ttf") format("truetype");
+  font-display: block;
+}
+@font-face {
+  font-family: "PDF Studio Dancing Script";
+  src: url("/fonts/DancingScript.ttf") format("truetype");
+  font-display: block;
+}
+@font-face {
+  font-family: "PDF Studio Caveat";
+  src: url("/fonts/Caveat.ttf") format("truetype");
+  font-display: block;
+}
+@font-face {
+  font-family: "PDF Studio Homemade Apple";
+  src: url("/fonts/HomemadeApple.ttf") format("truetype");
+  font-display: block;
+}
+
 /* ---------- Toast ---------- */
 .toast {
   position: fixed;

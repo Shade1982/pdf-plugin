@@ -66,8 +66,12 @@ async function openBytes(bytes: Uint8Array, name: string, sourceUrl: string | nu
     }
     // pdf.js transfers the buffer to the worker; keep a copy for merge/flatten.
     const original = bytes.slice();
-    const pdf = await loadPdf(bytes);
+    const [pdf, { defaultZoom }] = await Promise.all([loadPdf(bytes), getSettings()]);
     doc = { pdf, name, sourceUrl, original, dirty: false };
+    // Register before setDocument: pagesinit fires as soon as the first page is known.
+    eventBus.on('pagesinit', () => {
+      viewer.currentScaleValue = defaultZoom === '100' ? '1' : defaultZoom;
+    }, { once: true });
     viewer.setDocument(pdf);
     linkService.setDocument(pdf, (sourceUrl ?? null) as never);
     $('pageCount').textContent = String(pdf.numPages);
@@ -79,10 +83,6 @@ async function openBytes(bytes: Uint8Array, name: string, sourceUrl: string | nu
     const storage = pdf.annotationStorage as unknown as { onSetModified: (() => void) | null; onResetModified: (() => void) | null };
     storage.onSetModified = () => markDirty();
     storage.onResetModified = () => markDirty(false);
-    const { defaultZoom } = await getSettings();
-    eventBus.on('pagesinit', () => {
-      viewer.currentScaleValue = defaultZoom === '100' ? '1' : defaultZoom;
-    }, { once: true });
   } catch (e) {
     const msg = (e as Error).message || String(e);
     toast(t('errOpenPdf', msg), 'error', 6000);

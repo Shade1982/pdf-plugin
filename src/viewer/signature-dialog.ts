@@ -1,4 +1,4 @@
-import { SIGNATURE_FONTS, canvasToSignature, imageFileToSignature, renderTypedSignature, trimCanvas, type SignatureImage } from '../shared/signature';
+import { SIGNATURE_FONTS, canvasToSignature, ensureSignatureFonts, imageFileToSignature, renderTypedSignature, trimCanvas, type SignatureImage } from '../shared/signature';
 import { currentLocale, t } from '../shared/i18n';
 import { addSignature, getSignatures, removeSignature, uid } from '../shared/storage';
 import type { SavedSignature, SignatureKind } from '../shared/types';
@@ -16,7 +16,7 @@ const INK_COLORS = ['#101828', '#1a3fa8', '#0b6b3a', '#8b1d1d'];
  */
 export async function openSignatureDialog(kind: SignatureKind = 'signature'): Promise<SignatureChoice | undefined> {
   const h = openDialog<SignatureChoice>(kind === 'initials' ? t('sigAddInitials') : t('sigAddSignature'), { width: '620px' });
-  const saved = (await getSignatures()).filter((s) => s.kind === kind);
+  const [saved] = await Promise.all([getSignatures().then((all) => all.filter((s) => s.kind === kind)), ensureSignatureFonts()]);
 
   const tabs = el('div', { class: 'tabs' });
   const panes = el('div');

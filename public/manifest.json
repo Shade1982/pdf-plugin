@@ -32,7 +32,6 @@
   },
   "permissions": [
     "storage",
-    "downloads",
     "declarativeNetRequest",
     "webRequest",
     "webNavigation",
@@ -61,5 +60,6 @@
       },
       "description": "__MSG_cmdOpen__"
     }
-  }
+  },
+  "homepage_url": "https://github.com/Shade1982/pdf-plugin"
 }

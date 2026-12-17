@@ -1,0 +1,54 @@
+# Store listing – English
+
+## Name (max 45)
+PDF Studio – View, Fill & Sign, Stamp, Merge
+
+## Short description (max 132)
+Open PDFs in the browser, fill & sign, add dynamic APPROVED/REJECTED stamps with name and date, merge files, summarise with AI and print.
+
+## Description (max 10 000)
+PDF Studio opens PDF files directly in your browser and adds the tools you usually need a desktop application for – including dynamic approval stamps.
+
+OPEN & READ
+• PDF links and downloads open automatically in PDF Studio (can be switched off).
+• Open local files, drag & drop, zoom, rotate, text selection and full-text search.
+• Password-protected PDFs are supported.
+
+FILL & SIGN
+• Fill in interactive form fields.
+• Add free text and check marks anywhere on the page.
+• Create your signature or initials by drawing (mouse, pen or touch), typing in a handwriting font, or uploading an image – and save them for reuse.
+
+DYNAMIC STAMPS
+• Built-in APPROVED, REJECTED, REVIEWED, RECEIVED, SIGNED, DRAFT, FINAL, CONFIDENTIAL and VOID.
+• Dynamic stamps automatically include your name, the date and time, and optionally a comment (for example the reason for a rejection).
+• Create your own stamps with custom text, colour and border.
+
+COMBINE
+• Merge any number of PDFs, change the order and pick page ranges. Include the document you are editing.
+
+AI SUMMARY
+• Get a structured summary (overview, key points, action items) using your browser's built-in AI, or connect your own OpenAI-compatible endpoint (OpenAI, Azure OpenAI, Ollama, …).
+
+PRINT & SAVE
+• Printing and saving include your filled fields, signatures and stamps – they are burnt into the PDF so every reader shows them.
+
+PRIVACY
+• Everything runs locally in your browser. No accounts, no tracking, no servers. Document text is only sent to an AI service if you configure one yourself. See the privacy policy for details.
+
+LANGUAGES
+• English and Dutch (Nederlands); follows your browser language or can be set manually.
+
+Open source: https://github.com/Shade1982/pdf-plugin
+
+## Category
+Productivity
+
+## Search terms (max 7)
+pdf, sign, stamp, approve, merge, fill, viewer
+
+## Privacy policy URL
+https://github.com/Shade1982/pdf-plugin/blob/main/PRIVACY.md
+
+## Support / website URL
+https://github.com/Shade1982/pdf-plugin/issues

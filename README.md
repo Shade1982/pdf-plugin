@@ -47,6 +47,8 @@ npm run build        # type-checks, bundles to ./dist and copies pdf.js assets
 
 Chrome works the same way via `chrome://extensions`.
 
+Publishing to the Edge Add-ons store: see [store/SUBMISSION.md](store/SUBMISSION.md); privacy policy in [PRIVACY.md](PRIVACY.md).
+
 To produce a zip locally: `npm run zip`. To publish a release, bump `version` in
 `public/manifest.json`, commit, and push a matching tag (`git tag v1.0.1 && git push --tags`);
 the workflow verifies the tag against the manifest and attaches the zip to a GitHub release.
@@ -83,7 +85,8 @@ npm run dev          # rebuild on change (reload the extension in edge://extensi
 npm test             # unit tests (geometry, flattening, merge, stamps, parsing)
 npm run typecheck
 npm run smoke        # builds, then drives the real extension in headless Chromium
-npm run icons        # regenerate PNG icons from the inline SVG
+npm run icons        # regenerate PNG icons (and the 300px store logo) from the inline SVG
+npm run screenshots  # regenerate store screenshots from the built extension
 ```
 
 Project layout:
@@ -97,7 +100,9 @@ src/pdf/                     pdf-lib operations: coordinate mapping, flattening,
 src/shared/                  types, storage, stamp/signature rendering, DOM helpers
 src/ai/                      AI providers (browser built-in, OpenAI-compatible)
 src/locales/<lang>.json      UI strings; copied to dist/_locales/<lang>/messages.json at build time
-scripts/                     icon generator, Playwright smoke test
+scripts/                     icon generator, Playwright smoke test, store screenshot generator
+store/                       Edge Add-ons listing texts (EN/NL), permission notes, screenshots, submission checklist
+public/fonts/                bundled OFL/Apache handwriting fonts for typed signatures
 tests/                       vitest unit tests
 ```
 
