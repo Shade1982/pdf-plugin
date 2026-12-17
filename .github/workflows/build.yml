@@ -93,3 +93,36 @@ jobs:
           gh release create "$GITHUB_REF_NAME" pdf-plugin-*.zip \
             --title "PDF Studio ${GITHUB_REF_NAME#v}" --generate-notes
           sha512sum pdf-plugin-*.zip
+
+  # Uploads the tagged package to the Microsoft Edge Add-ons store and submits
+  # it for certification. Skips quietly until the EDGE_* secrets are configured
+  # (Settings → Secrets and variables → Actions): EDGE_CLIENT_ID, EDGE_API_KEY,
+  # EDGE_PRODUCT_ID. Listing metadata (texts, screenshots) is still managed in
+  # Partner Center; the API only updates the package.
+  store:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: release
+    runs-on: ubuntu-latest
+    environment: edge-addons-store
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Download release package
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release download "$GITHUB_REF_NAME" -p "pdf-plugin-*.zip"
+      - name: Publish to Edge Add-ons
+        env:
+          EDGE_CLIENT_ID: ${{ secrets.EDGE_CLIENT_ID }}
+          EDGE_API_KEY: ${{ secrets.EDGE_API_KEY }}
+          EDGE_PRODUCT_ID: ${{ secrets.EDGE_PRODUCT_ID }}
+        run: |
+          if [ -z "$EDGE_API_KEY" ] || [ -z "$EDGE_CLIENT_ID" ] || [ -z "$EDGE_PRODUCT_ID" ]; then
+            echo "::notice::EDGE_* secrets not configured – skipping store publish."
+            exit 0
+          fi
+          printf 'Automated release %s.\n\n' "${GITHUB_REF_NAME#v}" > notes.txt
+          sed -n '/^Test instructions for reviewers/,$p' store/permissions-justification.md >> notes.txt
+          node scripts/edge-publish.mjs pdf-plugin-*.zip notes.txt
