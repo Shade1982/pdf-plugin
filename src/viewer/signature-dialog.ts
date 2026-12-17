@@ -1,0 +1,269 @@
+import { SIGNATURE_FONTS, canvasToSignature, imageFileToSignature, renderTypedSignature, trimCanvas, type SignatureImage } from '../shared/signature';
+import { addSignature, getSignatures, removeSignature, uid } from '../shared/storage';
+import type { SavedSignature, SignatureKind } from '../shared/types';
+import { el, openDialog, toast } from './ui';
+
+export interface SignatureChoice {
+  image: SignatureImage;
+}
+
+const INK_COLORS = ['#101828', '#1a3fa8', '#0b6b3a', '#8b1d1d'];
+
+/**
+ * Signature dialog: pick a saved signature or create one by drawing, typing or
+ * uploading. Resolves with the chosen image (already saved if requested).
+ */
+export async function openSignatureDialog(kind: SignatureKind = 'signature'): Promise<SignatureChoice | undefined> {
+  const h = openDialog<SignatureChoice>(kind === 'initials' ? 'Add initials' : 'Add signature', { width: '620px' });
+  const saved = (await getSignatures()).filter((s) => s.kind === kind);
+
+  const tabs = el('div', { class: 'tabs' });
+  const panes = el('div');
+  const tabDefs: Array<{ id: string; label: string; build: () => HTMLElement }> = [];
+  if (saved.length) tabDefs.push({ id: 'saved', label: `Saved (${saved.length})`, build: () => buildSaved() });
+  tabDefs.push(
+    { id: 'draw', label: 'Draw', build: () => buildDraw() },
+    { id: 'type', label: 'Type', build: () => buildType() },
+    { id: 'upload', label: 'Image', build: () => buildUpload() },
+  );
+
+  let currentImage: SignatureImage | null = null;
+  let activeId = tabDefs[0]!.id;
+  const saveCheck = el('input', { type: 'checkbox', checked: true });
+  const nameInput = el('input', { type: 'text', placeholder: kind === 'initials' ? 'Initials name' : 'Signature name', style: 'width:180px' });
+  const apply = el('button', { class: 'primary', text: 'Apply' });
+  apply.disabled = true;
+
+  function setImage(img: SignatureImage | null) {
+    currentImage = img;
+    apply.disabled = !img;
+  }
+
+  function show(id: string) {
+    activeId = id;
+    setImage(null);
+    panes.innerHTML = '';
+    tabs.querySelectorAll('button').forEach((b) => b.classList.toggle('active', b.dataset['id'] === id));
+    panes.append(tabDefs.find((t) => t.id === id)!.build());
+    saveRow.classList.toggle('hidden', id === 'saved');
+  }
+
+  for (const t of tabDefs) {
+    tabs.append(el('button', { 'data-id': t.id, text: t.label, onclick: () => show(t.id) }));
+  }
+
+  const saveRow = el('div', { class: 'row', style: 'margin-top:12px' }, [
+    el('label', { class: 'row' }, [saveCheck, 'Save for later use']),
+    nameInput,
+  ]);
+
+  h.body.append(tabs, panes, saveRow);
+  h.footer.append(el('button', { text: 'Cancel', onclick: () => h.close() }), apply);
+
+  apply.addEventListener('click', async () => {
+    if (!currentImage) return;
+    if (activeId !== 'saved' && saveCheck.checked) {
+      const sig: SavedSignature = {
+        id: uid(),
+        kind,
+        name: nameInput.value.trim() || `${kind === 'initials' ? 'Initials' : 'Signature'} ${new Date().toLocaleDateString()}`,
+        dataUrl: currentImage.dataUrl,
+        width: currentImage.width,
+        height: currentImage.height,
+        createdAt: Date.now(),
+      };
+      await addSignature(sig);
+      toast('Signature saved');
+    }
+    h.close({ image: currentImage });
+  });
+
+  // ---------- Saved ----------
+  function buildSaved(): HTMLElement {
+    const grid = el('div', { class: 'saved-grid' });
+    for (const s of saved) {
+      const item = el('div', { class: 'saved-item', title: s.name }, [
+        el('img', { src: s.dataUrl, alt: s.name }),
+        el('div', { class: 'name', text: s.name }),
+      ]);
+      const rm = el('button', { class: 'remove danger', text: '✕', title: 'Delete' });
+      rm.addEventListener('click', async (e) => {
+        e.stopPropagation();
+        await removeSignature(s.id);
+        item.remove();
+      });
+      item.append(rm);
+      item.addEventListener('click', () => {
+        grid.querySelectorAll('.saved-item').forEach((n) => n.classList.remove('selected'));
+        item.classList.add('selected');
+        item.style.borderColor = 'var(--primary)';
+        setImage({ dataUrl: s.dataUrl, width: s.width, height: s.height });
+      });
+      item.addEventListener('dblclick', () => h.close({ image: { dataUrl: s.dataUrl, width: s.width, height: s.height } }));
+      grid.append(item);
+    }
+    return el('div', {}, [el('p', { class: 'muted', text: 'Click a saved item, then Apply (or double-click).' }), grid]);
+  }
+
+  // ---------- Draw ----------
+  function buildDraw(): HTMLElement {
+    const canvas = el('canvas');
+    const wrap = el('div', { class: 'sig-canvas-wrap' }, [canvas]);
+    const dpr = Math.max(1, window.devicePixelRatio || 1);
+    let color = INK_COLORS[0]!;
+    let drawing = false;
+    let hasInk = false;
+    let last: { x: number; y: number } | null = null;
+    const ctx = canvas.getContext('2d')!;
+
+    const size = () => {
+      const w = wrap.clientWidth || 560;
+      const h = 180;
+      canvas.width = Math.round(w * dpr);
+      canvas.height = Math.round(h * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+    };
+    requestAnimationFrame(size);
+
+    const pos = (e: PointerEvent) => {
+      const r = canvas.getBoundingClientRect();
+      return { x: e.clientX - r.left, y: e.clientY - r.top };
+    };
+    canvas.addEventListener('pointerdown', (e) => {
+      drawing = true;
+      last = pos(e);
+      canvas.setPointerCapture(e.pointerId);
+    });
+    canvas.addEventListener('pointermove', (e) => {
+      if (!drawing || !last) return;
+      const p = pos(e);
+      const pressure = e.pressure && e.pressure !== 0.5 ? e.pressure : 0.6;
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 1.5 + pressure * 2.5;
+      ctx.beginPath();
+      ctx.moveTo(last.x, last.y);
+      ctx.lineTo(p.x, p.y);
+      ctx.stroke();
+      last = p;
+      hasInk = true;
+      commit();
+    });
+    const stop = () => {
+      drawing = false;
+      last = null;
+    };
+    canvas.addEventListener('pointerup', stop);
+    canvas.addEventListener('pointercancel', stop);
+
+    let commitTimer: number | undefined;
+    const commit = () => {
+      window.clearTimeout(commitTimer);
+      commitTimer = window.setTimeout(() => {
+        if (!hasInk) return setImage(null);
+        const trimmed = trimCanvas(canvas, 6 * dpr);
+        // Scale so a full-width drawing lands at ~220pt on the page.
+        const scale = Math.max(dpr, trimmed.width / 220);
+        setImage(canvasToSignature(trimmed, scale));
+      }, 150);
+    };
+
+    const colors = el('div', { class: 'color-row' });
+    for (const c of INK_COLORS) {
+      const b = el('button', { style: `background:${c}`, class: c === color ? 'active' : '', title: c });
+      b.addEventListener('click', () => {
+        color = c;
+        colors.querySelectorAll('button').forEach((x) => x.classList.toggle('active', x === b));
+      });
+      colors.append(b);
+    }
+    const clear = el('button', { text: 'Clear' });
+    clear.addEventListener('click', () => {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      hasInk = false;
+      setImage(null);
+    });
+    return el('div', {}, [
+      el('p', { class: 'muted', text: 'Draw your signature with the mouse, pen or finger.' }),
+      wrap,
+      el('div', { class: 'row', style: 'margin-top:8px; justify-content: space-between' }, [colors, clear]),
+    ]);
+  }
+
+  // ---------- Type ----------
+  function buildType(): HTMLElement {
+    const input = el('input', { type: 'text', placeholder: kind === 'initials' ? 'Your initials' : 'Your name', style: 'width:100%' });
+    const preview = el('div', { class: 'sig-preview' }, [el('span', { class: 'muted', text: 'Preview' })]);
+    let font = SIGNATURE_FONTS[0]!;
+    let color = INK_COLORS[0]!;
+    const fontRow = el('div', { class: 'row', style: 'flex-wrap:wrap' });
+    for (const f of SIGNATURE_FONTS) {
+      const b = el('button', { text: f.label, style: `font-family:${f.css}; font-size:18px`, class: f === font ? 'active primary' : '' });
+      b.addEventListener('click', () => {
+        font = f;
+        fontRow.querySelectorAll('button').forEach((x) => x.classList.toggle('primary', x === b));
+        render();
+      });
+      fontRow.append(b);
+    }
+    const colors = el('div', { class: 'color-row' });
+    for (const c of INK_COLORS) {
+      const b = el('button', { style: `background:${c}`, class: c === color ? 'active' : '' });
+      b.addEventListener('click', () => {
+        color = c;
+        colors.querySelectorAll('button').forEach((x) => x.classList.toggle('active', x === b));
+        render();
+      });
+      colors.append(b);
+    }
+    const render = () => {
+      const text = input.value.trim();
+      preview.innerHTML = '';
+      if (!text) {
+        preview.append(el('span', { class: 'muted', text: 'Preview' }));
+        return setImage(null);
+      }
+      const img = renderTypedSignature(text, font.css, color);
+      preview.append(el('img', { src: img.dataUrl, alt: text }));
+      setImage(img);
+      if (!nameInput.value) nameInput.placeholder = text;
+    };
+    input.addEventListener('input', render);
+    setTimeout(() => input.focus(), 0);
+    return el('div', {}, [
+      el('div', { class: 'field' }, [input]),
+      el('div', { class: 'field' }, [el('label', { text: 'Style' }), fontRow]),
+      el('div', { class: 'field' }, [el('label', { text: 'Colour' }), colors]),
+      preview,
+    ]);
+  }
+
+  // ---------- Upload ----------
+  function buildUpload(): HTMLElement {
+    const file = el('input', { type: 'file', accept: 'image/*' });
+    const removeWhite = el('input', { type: 'checkbox', checked: true });
+    const preview = el('div', { class: 'sig-preview' }, [el('span', { class: 'muted', text: 'Choose an image of your signature' })]);
+    let lastFile: File | null = null;
+    const render = async () => {
+      if (!lastFile) return;
+      const img = await imageFileToSignature(lastFile, removeWhite.checked);
+      preview.innerHTML = '';
+      preview.append(el('img', { src: img.dataUrl, alt: '' }));
+      setImage(img);
+    };
+    file.addEventListener('change', () => {
+      lastFile = file.files?.[0] ?? null;
+      void render();
+    });
+    removeWhite.addEventListener('change', () => void render());
+    return el('div', {}, [
+      el('div', { class: 'field' }, [file]),
+      el('label', { class: 'row', style: 'margin-bottom:10px' }, [removeWhite, 'Make white background transparent']),
+      preview,
+    ]);
+  }
+
+  show(activeId);
+  return h.result;
+}

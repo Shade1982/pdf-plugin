@@ -1,0 +1,6 @@
+node_modules
+dist
+pdf-plugin.zip
+*.log
+.vite
+.smoke

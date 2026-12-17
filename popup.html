@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>PDF Studio</title>
+    <link rel="stylesheet" href="/src/popup/popup.css" />
+  </head>
+  <body>
+    <header>
+      <img src="/icons/icon32.png" alt="" width="24" height="24" />
+      <strong>PDF Studio</strong>
+    </header>
+    <div class="actions">
+      <button id="open" class="action"><span class="ic">📂</span><span>Open PDF file…</span></button>
+      <button id="openTab" class="action"><span class="ic">🌐</span><span>Open current tab in PDF Studio</span></button>
+      <button id="merge" class="action"><span class="ic">🗂️</span><span>Combine PDFs…</span></button>
+      <button id="viewer" class="action"><span class="ic">🪟</span><span>Open empty viewer</span></button>
+    </div>
+    <label class="toggle">
+      <input id="intercept" type="checkbox" />
+      <span>Open PDF links in PDF Studio</span>
+    </label>
+    <footer>
+      <button id="options" class="link">Settings</button>
+      <span id="version" class="muted"></span>
+    </footer>
+    <input id="fileInput" type="file" accept="application/pdf,.pdf" hidden />
+    <script type="module" src="/src/popup/popup.ts"></script>
+  </body>
+</html>

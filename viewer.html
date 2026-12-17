@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>PDF Studio</title>
+    <link rel="icon" href="/icons/icon32.png" />
+    <link rel="stylesheet" href="/src/viewer/viewer.css" />
+  </head>
+  <body>
+    <header id="toolbar" class="toolbar">
+      <div class="toolbar-group">
+        <button id="btnOpen" class="tb" title="Open file (Ctrl+O)">📂<span>Open</span></button>
+        <button id="btnSave" class="tb" title="Save / download (Ctrl+S)">💾<span>Save</span></button>
+        <button id="btnPrint" class="tb" title="Print (Ctrl+P)">🖨️<span>Print</span></button>
+      </div>
+      <div class="toolbar-sep"></div>
+      <div class="toolbar-group">
+        <button id="btnPrev" class="tb icon" title="Previous page">▲</button>
+        <input id="pageNumber" class="page-input" type="number" min="1" value="1" />
+        <span class="page-total">/ <span id="pageCount">0</span></span>
+        <button id="btnNext" class="tb icon" title="Next page">▼</button>
+      </div>
+      <div class="toolbar-sep"></div>
+      <div class="toolbar-group">
+        <button id="btnZoomOut" class="tb icon" title="Zoom out (Ctrl+-)">−</button>
+        <select id="zoomSelect" class="zoom-select" title="Zoom">
+          <option value="auto">Auto</option>
+          <option value="page-fit">Page fit</option>
+          <option value="page-width">Page width</option>
+          <option value="0.5">50%</option>
+          <option value="0.75">75%</option>
+          <option value="1">100%</option>
+          <option value="1.25">125%</option>
+          <option value="1.5">150%</option>
+          <option value="2">200%</option>
+          <option value="3">300%</option>
+        </select>
+        <button id="btnZoomIn" class="tb icon" title="Zoom in (Ctrl++)">+</button>
+        <button id="btnRotate" class="tb icon" title="Rotate clockwise">↻</button>
+      </div>
+      <div class="toolbar-sep"></div>
+      <div class="toolbar-group tools" role="radiogroup" aria-label="Tools">
+        <button id="toolSelect" class="tb tool active" data-tool="select" title="Select / hand">🖱️<span>Select</span></button>
+        <button id="toolText" class="tb tool" data-tool="text" title="Add text (Fill)">Ｔ<span>Text</span></button>
+        <button id="toolCheck" class="tb tool" data-tool="check" title="Add check mark">✔<span>Check</span></button>
+        <button id="toolSign" class="tb" title="Add signature or initials">✍️<span>Sign</span></button>
+        <button id="toolStamp" class="tb" title="Add a stamp">📌<span>Stamp</span></button>
+      </div>
+      <div class="toolbar-sep"></div>
+      <div class="toolbar-group">
+        <button id="btnMerge" class="tb" title="Combine PDFs">🗂️<span>Combine</span></button>
+        <button id="btnSummary" class="tb" title="AI summary">✨<span>Summary</span></button>
+        <button id="btnFind" class="tb icon" title="Find (Ctrl+F)">🔍</button>
+      </div>
+      <div class="toolbar-spacer"></div>
+      <div class="toolbar-group">
+        <span id="docTitle" class="doc-title" title=""></span>
+        <button id="btnMenu" class="tb icon" title="More">⋮</button>
+      </div>
+    </header>
+
+    <div id="findbar" class="findbar hidden">
+      <input id="findInput" type="search" placeholder="Find in document…" />
+      <button id="findPrev" class="tb icon" title="Previous match">▲</button>
+      <button id="findNext" class="tb icon" title="Next match">▼</button>
+      <label><input id="findCase" type="checkbox" /> Match case</label>
+      <span id="findStatus" class="find-status"></span>
+      <button id="findClose" class="tb icon" title="Close">✕</button>
+    </div>
+
+    <div id="menu" class="menu hidden">
+      <button data-action="open-native">Open in browser's PDF viewer</button>
+      <button data-action="options">Settings…</button>
+      <button data-action="clear-overlays">Remove all added items</button>
+      <hr />
+      <button data-action="about">About PDF Studio</button>
+    </div>
+
+    <main id="main">
+      <div id="viewerContainer" tabindex="0">
+        <div id="viewer" class="pdfViewer"></div>
+      </div>
+      <aside id="sidePanel" class="side-panel hidden"></aside>
+    </main>
+
+    <div id="dropzone" class="dropzone">
+      <div class="dropzone-inner">
+        <img src="/icons/icon128.png" alt="" width="96" height="96" />
+        <h1>PDF Studio</h1>
+        <p>Drop a PDF here, or</p>
+        <button id="btnOpenEmpty" class="primary">Open a PDF file</button>
+        <p class="hint">PDF links you click in Edge will open here automatically.</p>
+      </div>
+    </div>
+
+    <div id="toast" class="toast hidden"></div>
+    <div id="dialogHost"></div>
+    <input id="fileInput" type="file" accept="application/pdf,.pdf" hidden />
+    <input id="mergeInput" type="file" accept="application/pdf,.pdf" multiple hidden />
+    <input id="imageInput" type="file" accept="image/*" hidden />
+    <script type="module" src="/src/viewer/main.ts"></script>
+  </body>
+</html>

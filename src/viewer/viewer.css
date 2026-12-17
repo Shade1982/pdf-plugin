@@ -1,0 +1,467 @@
+@import "../shared/components.css";
+
+html,
+body {
+  height: 100%;
+  overflow: hidden;
+}
+
+body {
+  display: flex;
+  flex-direction: column;
+}
+
+/* ---------- Toolbar ---------- */
+.toolbar {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 8px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+  z-index: 20;
+  flex: 0 0 auto;
+  min-height: 44px;
+  flex-wrap: wrap;
+}
+.toolbar-group {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+.toolbar-sep {
+  width: 1px;
+  height: 24px;
+  background: var(--border);
+  margin: 0 6px;
+}
+.toolbar-spacer {
+  flex: 1;
+}
+.tb {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 1px solid transparent;
+  background: transparent;
+  padding: 5px 8px;
+  border-radius: 6px;
+  font-size: 13px;
+  line-height: 1;
+  white-space: nowrap;
+}
+.tb:hover {
+  background: var(--surface-2);
+  border-color: var(--border);
+}
+.tb.icon {
+  padding: 5px 7px;
+  min-width: 28px;
+  justify-content: center;
+}
+.tb.active {
+  background: color-mix(in srgb, var(--primary) 15%, transparent);
+  border-color: var(--primary);
+}
+.tb span {
+  font-size: 12px;
+}
+@media (max-width: 1400px) {
+  .tb span {
+    display: none;
+  }
+}
+.page-input {
+  width: 48px;
+  text-align: center;
+  padding: 4px;
+}
+.page-total {
+  color: var(--muted);
+  font-size: 13px;
+  margin: 0 4px;
+}
+.zoom-select {
+  padding: 4px 6px;
+}
+.doc-title {
+  max-width: 260px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+/* ---------- Find bar ---------- */
+.findbar {
+  position: absolute;
+  top: 48px;
+  right: 16px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 6px 8px;
+  box-shadow: var(--shadow);
+  z-index: 30;
+}
+.findbar input[type="search"] {
+  width: 220px;
+}
+.findbar label {
+  font-size: 12px;
+  color: var(--muted);
+  display: inline-flex;
+  gap: 4px;
+  align-items: center;
+}
+.find-status {
+  font-size: 12px;
+  color: var(--muted);
+  min-width: 70px;
+}
+.findbar.not-found input {
+  border-color: var(--danger);
+}
+
+/* ---------- Menu ---------- */
+.menu {
+  position: absolute;
+  top: 46px;
+  right: 8px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  padding: 6px;
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  min-width: 240px;
+}
+.menu button {
+  text-align: left;
+  border: none;
+  background: transparent;
+  padding: 8px 10px;
+  border-radius: 6px;
+}
+.menu hr {
+  border: none;
+  border-top: 1px solid var(--border);
+  margin: 4px 0;
+}
+
+/* ---------- Main ---------- */
+#main {
+  flex: 1;
+  display: flex;
+  min-height: 0;
+  position: relative;
+}
+#viewerContainer {
+  position: absolute;
+  inset: 0;
+  overflow: auto;
+  outline: none;
+}
+#main.with-panel #viewerContainer {
+  right: 380px;
+}
+.side-panel {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 380px;
+  background: var(--surface);
+  border-left: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  z-index: 15;
+}
+.side-panel header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--border);
+  font-weight: 600;
+}
+.side-panel .panel-body {
+  padding: 12px;
+  overflow: auto;
+  flex: 1;
+}
+.side-panel .panel-footer {
+  padding: 10px 12px;
+  border-top: 1px solid var(--border);
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+}
+
+.pdfViewer .page {
+  position: relative;
+}
+
+/* ---------- Overlay layer ---------- */
+.overlayLayer {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  pointer-events: none;
+  transform-origin: 0 0;
+}
+body.tool-text .overlayLayer,
+body.tool-check .overlayLayer,
+body.tool-place .overlayLayer {
+  pointer-events: auto;
+  cursor: crosshair;
+}
+body.tool-place .overlayLayer {
+  cursor: copy;
+}
+.overlayLayer .overlay {
+  position: absolute;
+  pointer-events: auto;
+  box-sizing: border-box;
+  border: 1px solid transparent;
+  cursor: move;
+  user-select: none;
+  touch-action: none;
+}
+.overlayLayer .overlay:hover,
+.overlayLayer .overlay.selected {
+  border-color: var(--primary);
+  outline: 1px dashed rgba(26, 115, 232, 0.5);
+}
+.overlayLayer .overlay img {
+  width: 100%;
+  height: 100%;
+  display: block;
+  pointer-events: none;
+}
+.overlayLayer .overlay.text {
+  cursor: text;
+}
+.overlayLayer .overlay.text textarea {
+  width: 100%;
+  height: 100%;
+  resize: none;
+  border: none;
+  background: transparent;
+  padding: 0 2px;
+  margin: 0;
+  outline: none;
+  overflow: hidden;
+  font-family: Helvetica, Arial, sans-serif;
+  line-height: 1.2;
+  white-space: pre;
+  color: inherit;
+}
+.overlayLayer .overlay.check svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+  pointer-events: none;
+}
+.overlayLayer .overlay .handle {
+  position: absolute;
+  right: -6px;
+  bottom: -6px;
+  width: 12px;
+  height: 12px;
+  background: var(--primary);
+  border: 2px solid #fff;
+  border-radius: 50%;
+  cursor: nwse-resize;
+  display: none;
+}
+.overlayLayer .overlay .delete {
+  position: absolute;
+  top: -12px;
+  right: -12px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--danger);
+  color: #fff;
+  border: 2px solid #fff;
+  font-size: 11px;
+  line-height: 1;
+  padding: 0;
+  display: none;
+  align-items: center;
+  justify-content: center;
+}
+.overlayLayer .overlay.selected .handle,
+.overlayLayer .overlay.selected .delete {
+  display: flex;
+}
+.overlayLayer .overlay .fontsize {
+  position: absolute;
+  top: -28px;
+  left: 0;
+  display: none;
+  gap: 2px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 2px;
+  box-shadow: var(--shadow);
+}
+.overlayLayer .overlay.text.selected .fontsize {
+  display: flex;
+}
+.overlayLayer .overlay .fontsize button {
+  padding: 0 6px;
+  border: none;
+  font-size: 12px;
+  line-height: 20px;
+}
+
+/* ghost preview while placing */
+.placeGhost {
+  position: fixed;
+  pointer-events: none;
+  opacity: 0.7;
+  z-index: 50;
+}
+.placeGhost img {
+  display: block;
+  max-width: 100%;
+  max-height: 100%;
+}
+
+/* ---------- Dropzone (empty state) ---------- */
+.dropzone {
+  position: absolute;
+  inset: 44px 0 0 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--bg);
+  z-index: 10;
+}
+.dropzone.hidden {
+  display: none !important;
+}
+.dropzone.drag-over .dropzone-inner,
+body.drag-over #viewerContainer {
+  outline: 3px dashed var(--primary);
+  outline-offset: -12px;
+}
+.dropzone-inner {
+  text-align: center;
+  padding: 40px;
+  border-radius: 16px;
+}
+.dropzone-inner h1 {
+  margin: 12px 0 4px;
+}
+.dropzone-inner p {
+  color: var(--muted);
+}
+.dropzone-inner .hint {
+  font-size: 12px;
+  margin-top: 24px;
+}
+
+/* ---------- Merge panel ---------- */
+.merge-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.merge-list li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface-2);
+}
+.merge-list li.dragging {
+  opacity: 0.5;
+}
+.merge-list .name {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.merge-list .pages {
+  color: var(--muted);
+  font-size: 12px;
+}
+.merge-list input.range {
+  width: 90px;
+  font-size: 12px;
+  padding: 3px 6px;
+}
+.merge-list button {
+  padding: 2px 6px;
+}
+
+/* ---------- Summary panel ---------- */
+.summary {
+  line-height: 1.5;
+  font-size: 14px;
+}
+.summary h3,
+.summary h4 {
+  margin: 14px 0 6px;
+}
+.summary ul,
+.summary ol {
+  padding-left: 20px;
+}
+.summary-meta {
+  font-size: 12px;
+  color: var(--muted);
+  margin-bottom: 8px;
+}
+/* ---------- Print ---------- */
+#printContainer {
+  display: none;
+}
+@media print {
+  body > *:not(#printContainer) {
+    display: none !important;
+  }
+  body {
+    overflow: visible;
+    background: #fff;
+  }
+  #printContainer {
+    display: block;
+  }
+  #printContainer .printPage {
+    page-break-after: always;
+    break-after: page;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    height: 100%;
+  }
+  #printContainer .printPage:last-child {
+    page-break-after: auto;
+  }
+  #printContainer img {
+    max-width: 100%;
+    max-height: 100%;
+  }
+  @page {
+    margin: 0;
+  }
+}

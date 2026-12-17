@@ -1,0 +1,57 @@
+@import "../shared/base.css";
+
+body {
+  width: 300px;
+  padding: 10px;
+  background: var(--surface);
+}
+header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.actions {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.action {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  text-align: left;
+  border: none;
+  padding: 9px 10px;
+  border-radius: 8px;
+  background: transparent;
+}
+.action:hover {
+  background: var(--surface-2);
+}
+.action .ic {
+  width: 22px;
+  text-align: center;
+}
+.toggle {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin: 12px 4px 8px;
+  font-size: 13px;
+}
+footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  border-top: 1px solid var(--border);
+  padding-top: 8px;
+  margin-top: 4px;
+  font-size: 12px;
+}
+.link {
+  border: none;
+  background: transparent;
+  color: var(--primary);
+  padding: 4px 0;
+}

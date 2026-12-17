@@ -1,0 +1,94 @@
+export const SIGNATURE_FONTS: Array<{ id: string; label: string; css: string }> = [
+  { id: 'script', label: 'Script', css: '"Segoe Script", "Brush Script MT", "Lucida Handwriting", cursive' },
+  { id: 'brush', label: 'Brush', css: '"Brush Script MT", "Segoe Script", "Lucida Handwriting", cursive' },
+  { id: 'handwriting', label: 'Handwriting', css: '"Lucida Handwriting", "Segoe Script", "Bradley Hand", cursive' },
+  { id: 'freestyle', label: 'Freestyle', css: '"Freestyle Script", "Segoe Print", "Comic Sans MS", cursive' },
+];
+
+export interface SignatureImage {
+  dataUrl: string;
+  width: number;
+  height: number;
+}
+
+/** Crops transparent margins. Returns a new canvas (or the input if empty). */
+export function trimCanvas(source: HTMLCanvasElement, padding = 6): HTMLCanvasElement {
+  const ctx = source.getContext('2d')!;
+  const { width, height } = source;
+  if (!width || !height) return source;
+  const data = ctx.getImageData(0, 0, width, height).data;
+  let minX = width, minY = height, maxX = -1, maxY = -1;
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      if (data[(y * width + x) * 4 + 3]! > 8) {
+        if (x < minX) minX = x;
+        if (x > maxX) maxX = x;
+        if (y < minY) minY = y;
+        if (y > maxY) maxY = y;
+      }
+    }
+  }
+  if (maxX < 0) return source;
+  minX = Math.max(0, minX - padding);
+  minY = Math.max(0, minY - padding);
+  maxX = Math.min(width - 1, maxX + padding);
+  maxY = Math.min(height - 1, maxY + padding);
+  const out = document.createElement('canvas');
+  out.width = maxX - minX + 1;
+  out.height = maxY - minY + 1;
+  out.getContext('2d')!.drawImage(source, minX, minY, out.width, out.height, 0, 0, out.width, out.height);
+  return out;
+}
+
+export function renderTypedSignature(text: string, fontCss: string, color = '#101828', scale = 3): SignatureImage {
+  const fontSize = 56;
+  const measure = document.createElement('canvas').getContext('2d')!;
+  measure.font = `${fontSize}px ${fontCss}`;
+  const textWidth = Math.ceil(measure.measureText(text).width);
+  const canvas = document.createElement('canvas');
+  canvas.width = (textWidth + 40) * scale;
+  canvas.height = fontSize * 1.8 * scale;
+  const ctx = canvas.getContext('2d')!;
+  ctx.scale(scale, scale);
+  ctx.font = `${fontSize}px ${fontCss}`;
+  ctx.fillStyle = color;
+  ctx.textBaseline = 'middle';
+  ctx.fillText(text, 20, fontSize * 0.9);
+  return canvasToSignature(trimCanvas(canvas, 8 * scale), scale);
+}
+
+/** Converts a canvas to a PNG data URL; size reported in PDF points (CSS px / scale). */
+export function canvasToSignature(canvas: HTMLCanvasElement, scale: number): SignatureImage {
+  return {
+    dataUrl: canvas.toDataURL('image/png'),
+    width: canvas.width / scale,
+    height: canvas.height / scale,
+  };
+}
+
+/** Loads an uploaded image, optionally knocking out near-white background to transparency. */
+export async function imageFileToSignature(file: Blob, removeWhite: boolean): Promise<SignatureImage> {
+  const bitmap = await createImageBitmap(file);
+  const maxSide = 1600;
+  const ratio = Math.min(1, maxSide / Math.max(bitmap.width, bitmap.height));
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.round(bitmap.width * ratio);
+  canvas.height = Math.round(bitmap.height * ratio);
+  const ctx = canvas.getContext('2d')!;
+  ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+  bitmap.close();
+  if (removeWhite) {
+    const img = ctx.getImageData(0, 0, canvas.width, canvas.height);
+    const d = img.data;
+    for (let i = 0; i < d.length; i += 4) {
+      const lum = (d[i]! + d[i + 1]! + d[i + 2]!) / 3;
+      if (lum > 235) d[i + 3] = 0;
+      else if (lum > 180) d[i + 3] = Math.round(d[i + 3]! * ((235 - lum) / 55));
+    }
+    ctx.putImageData(img, 0, 0);
+  }
+  const trimmed = trimCanvas(canvas, 4);
+  // Scale so the signature is at most ~200pt wide when first placed.
+  const scale = Math.max(1, trimmed.width / 200);
+  return canvasToSignature(trimmed, scale);
+}

@@ -1,1 +1,103 @@
-# pdf-plugin
+# PDF Studio – PDF extension for Microsoft Edge (and Chrome)
+
+A Manifest V3 browser extension that opens PDFs in its own viewer and adds the
+tools the official Adobe extension lacks in the browser – most notably
+**dynamic approval / rejection stamps** with your name, date and time.
+
+| Feature | How |
+| --- | --- |
+| **Open & read PDFs** | Clicking any `.pdf` link (or a URL that serves `application/pdf`) opens it in PDF Studio. Also open local files, drag & drop, or use the toolbar popup. Zoom, rotate, page navigation, text selection and full‑text search. |
+| **Fill & Sign** | Interactive AcroForm fields are editable. Add free text and check marks anywhere. Place signatures or initials. |
+| **Signature stamp** | Draw with mouse / pen / touch, type with a script font, or upload an image (white background removed automatically). Signatures can be saved and reused. |
+| **Dynamic stamps** | Built‑in APPROVED, REJECTED, REVIEWED, RECEIVED, SIGNED, DRAFT, FINAL, CONFIDENTIAL, VOID. Dynamic stamps insert your name, the date/time and (optionally) a comment at the moment they are applied. Create unlimited custom stamps (text, colour, border, which dynamic fields to include); hide built‑ins you don't use. |
+| **Combine / merge** | Combine any number of PDFs, reorder them, pick page ranges (`1-3, 5, 8-`), and open or download the result. The currently open (edited) document can be included. |
+| **AI summary** | Uses the browser's built‑in AI (Edge/Chrome Prompt or Summarizer API) when available, otherwise any OpenAI‑compatible endpoint (OpenAI, Azure OpenAI, Ollama, LM Studio…) that you configure. Streams the result; copy as Markdown. |
+| **Print** | Prints the document *with* your filled fields, signatures and stamps, honouring mixed page sizes/orientations. |
+| **Save** | Download a flattened copy – form values, text, check marks, signatures and stamps are burnt into the PDF so they show in any reader. |
+
+Rendering is done by [pdf.js](https://mozilla.github.io/pdf.js/); editing and
+merging by [pdf-lib](https://pdf-lib.js.org/). Everything runs locally in the
+browser – nothing is uploaded unless you configure an external AI endpoint.
+
+## Install (development build)
+
+```bash
+npm install
+npm run build        # type-checks, bundles to ./dist and copies pdf.js assets
+```
+
+Then in Edge:
+
+1. Open `edge://extensions`, turn on **Developer mode**.
+2. Click **Load unpacked** and select the `dist` folder.
+3. (Optional) On the extension's *Details* page enable **Allow access to file URLs**
+   so local `file:///…pdf` files open in PDF Studio.
+
+Chrome works the same way via `chrome://extensions`.
+
+To produce a zip for the Edge Add‑ons / Chrome Web Store: `npm run zip`.
+
+## Usage notes
+
+* **Toolbar** – *Open*, *Save*, *Print*, page/zoom controls, then the tools:
+  *Select*, *Text*, *Check*, *Sign*, *Stamp*, and *Combine*, *Summary*, *Find*.
+  The `⋮` menu offers "Open in browser's PDF viewer", settings, and clearing
+  added items.
+* **Placing items** – after choosing a signature or stamp the cursor shows a
+  preview; click on the page to drop it. Drag to move, use the corner handle to
+  resize, `Delete` or the ✕ to remove. Text boxes have A−/A+ font controls.
+* **Stamps** – set *Your name* and the date format in **Settings** so
+  APPROVED/REJECTED stamps carry the right details. REJECTED asks for a
+  comment/reason by default. Custom stamps: *Stamp → + New custom stamp* or
+  **Settings → Stamps**.
+* **Shortcuts** – `Ctrl+O` open, `Ctrl+S` save, `Ctrl+P` print, `Ctrl+F` find,
+  `Ctrl +/−/0` zoom, `Esc` leaves the current tool. `Alt+Shift+P` opens the
+  popup.
+* **Context menu** – right‑click a link → *Open link in PDF Studio*.
+* **AI** – built‑in browser AI requires a recent Edge/Chrome with the Prompt or
+  Summarizer API enabled (see `edge://flags`). Otherwise enter an endpoint,
+  model and key under **Settings → AI summary** and use *Test connection*.
+  API keys are stored only in the extension's local storage.
+
+## Development
+
+```bash
+npm run dev          # rebuild on change (reload the extension in edge://extensions)
+npm test             # unit tests (geometry, flattening, merge, stamps, parsing)
+npm run typecheck
+npm run smoke        # builds, then drives the real extension in headless Chromium
+npm run icons        # regenerate PNG icons from the inline SVG
+```
+
+Project layout:
+
+```
+public/manifest.json         MV3 manifest
+src/background/              service worker: PDF interception (DNR + content-type fallback), context menu
+src/viewer/                  the viewer app (pdf.js), overlays, tools, dialogs, panels, print
+src/options/, src/popup/     settings page and toolbar popup
+src/pdf/                     pdf-lib operations: coordinate mapping, flattening, merging, text extraction
+src/shared/                  types, storage, stamp/signature rendering, DOM helpers
+src/ai/                      AI providers (browser built-in, OpenAI-compatible)
+scripts/                     icon generator, Playwright smoke test
+tests/                       vitest unit tests
+```
+
+### How PDFs are intercepted
+
+A `declarativeNetRequest` dynamic rule redirects main‑frame requests for
+`http(s)://…*.pdf` to `viewer.html?file=<url>`. Because MV3 cannot block based
+on response headers, PDFs served without a `.pdf` extension are detected via
+`webRequest.onHeadersReceived` (`Content-Type: application/pdf`, not
+`attachment`) and the tab is re‑navigated to the viewer. `file://` PDFs are
+handled through `webNavigation`. The toggle in the popup/settings disables all
+of this; "Open in browser's PDF viewer" adds a one‑time allow rule.
+
+### How edits are saved
+
+Form values are written by pdf.js (`saveDocument`). Overlays are stored in
+*displayed‑page* coordinates (points, top‑left origin, page rotation applied)
+and mapped to PDF user space by `src/pdf/geometry.ts`, which accounts for
+`/Rotate` and the CropBox origin so that images appear upright for the reader.
+`flattenOverlays` then draws them with pdf-lib. Non‑Latin text that Helvetica
+cannot encode is rasterised instead.
