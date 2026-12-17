@@ -33,6 +33,39 @@ jobs:
           name: pdf-plugin
           path: pdf-plugin.zip
 
+  # Keeps a rolling "latest" pre-release in sync with main so a download is
+  # always available without tagging. Proper versioned releases come from v* tags.
+  latest:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency:
+      group: latest-prerelease
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: pdf-plugin
+      - name: Publish rolling pre-release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mv pdf-plugin.zip pdf-plugin-latest.zip
+          git tag -f latest
+          git push -f origin latest
+          NOTES="Automatic build of \`main\` at ${GITHUB_SHA:0:7}: $(git log -1 --pretty=%s)
+
+          This pre-release is overwritten on every push. For stable versions use the numbered releases."
+          if gh release view latest >/dev/null 2>&1; then
+            gh release upload latest pdf-plugin-latest.zip --clobber
+            gh release edit latest --prerelease --title "Latest build (main)" --notes "$NOTES"
+          else
+            gh release create latest pdf-plugin-latest.zip --prerelease --title "Latest build (main)" --notes "$NOTES"
+          fi
+
   release:
     if: startsWith(github.ref, 'refs/tags/v')
     needs: test

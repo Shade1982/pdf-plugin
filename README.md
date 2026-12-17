@@ -24,9 +24,11 @@ browser – nothing is uploaded unless you configure an external AI endpoint.
 
 ### Option A – download a build
 
-Every push is built by GitHub Actions ([Build workflow](../../actions/workflows/build.yml)):
-download the `pdf-plugin` artifact from a run, or grab `pdf-plugin-<version>.zip`
-from the [Releases](../../releases) page (created when a `v*` tag is pushed).
+Every push to `main` is built by GitHub Actions and published on the
+[Releases](../../releases) page:
+
+* **Numbered releases** (`pdf-plugin-<version>.zip`) – stable, created when a `v*` tag is pushed.
+* **"Latest build (main)"** pre-release (`pdf-plugin-latest.zip`) – overwritten on every push, for trying the newest changes.
 Unzip it somewhere permanent, then continue with "Load it into Edge" below.
 
 ### Option B – build it yourself
