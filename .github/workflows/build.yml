@@ -1,0 +1,62 @@
+name: Build
+
+on:
+  push:
+    branches: ['**']
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+      - name: Smoke test extension in Chromium
+        run: |
+          npx playwright install --with-deps chromium
+          node scripts/smoke.mjs
+      - name: Package extension
+        run: cd dist && zip -r ../pdf-plugin.zip .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pdf-plugin
+          path: pdf-plugin.zip
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - name: Verify tag matches manifest version
+        run: |
+          MANIFEST_VERSION=$(node -p "require('./public/manifest.json').version")
+          test "$MANIFEST_VERSION" = "${GITHUB_REF_NAME#v}" || { echo "Tag $GITHUB_REF_NAME does not match manifest version $MANIFEST_VERSION"; exit 1; }
+      - run: npm run build
+      - name: Package extension
+        run: cd dist && zip -r "../pdf-plugin-${GITHUB_REF_NAME#v}.zip" .
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" pdf-plugin-*.zip \
+            --title "PDF Studio ${GITHUB_REF_NAME#v}" --generate-notes
+          sha512sum pdf-plugin-*.zip

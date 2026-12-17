@@ -19,23 +19,34 @@ Rendering is done by [pdf.js](https://mozilla.github.io/pdf.js/); editing and
 merging by [pdf-lib](https://pdf-lib.js.org/). Everything runs locally in the
 browser – nothing is uploaded unless you configure an external AI endpoint.
 
-## Install (development build)
+## Install
+
+### Option A – download a build
+
+Every push is built by GitHub Actions ([Build workflow](../../actions/workflows/build.yml)):
+download the `pdf-plugin` artifact from a run, or grab `pdf-plugin-<version>.zip`
+from the [Releases](../../releases) page (created when a `v*` tag is pushed).
+Unzip it somewhere permanent, then continue with "Load it into Edge" below.
+
+### Option B – build it yourself
 
 ```bash
 npm install
 npm run build        # type-checks, bundles to ./dist and copies pdf.js assets
 ```
 
-Then in Edge:
+### Load it into Edge
 
 1. Open `edge://extensions`, turn on **Developer mode**.
-2. Click **Load unpacked** and select the `dist` folder.
+2. Click **Load unpacked** and select the unzipped folder (or `dist` if you built it).
 3. (Optional) On the extension's *Details* page enable **Allow access to file URLs**
    so local `file:///…pdf` files open in PDF Studio.
 
 Chrome works the same way via `chrome://extensions`.
 
-To produce a zip for the Edge Add‑ons / Chrome Web Store: `npm run zip`.
+To produce a zip locally: `npm run zip`. To publish a release, bump `version` in
+`public/manifest.json`, commit, and push a matching tag (`git tag v1.0.1 && git push --tags`);
+the workflow verifies the tag against the manifest and attaches the zip to a GitHub release.
 
 ## Usage notes
 
