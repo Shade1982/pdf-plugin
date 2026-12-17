@@ -1,7 +1,7 @@
 # Store listing – English
 
-## Name (max 45)
-PDF Studio – View, Fill & Sign, Stamp, Merge
+## Name (max 45, taken from the manifest)
+PDF Studio – View, Sign, Stamp & Merge
 
 ## Short description (max 132)
 Open PDFs in the browser, fill & sign, add dynamic APPROVED/REJECTED stamps with name and date, merge files, summarise with AI and print.

@@ -1,7 +1,7 @@
 # Winkelvermelding – Nederlands
 
-## Naam (max 45)
-PDF Studio – Bekijken, Ondertekenen, Stempelen
+## Naam (max 45, komt uit het manifest)
+PDF Studio – Lezen, Ondertekenen, Stempelen
 
 ## Korte beschrijving (max 132)
 Open PDF's in de browser, vul in en onderteken, plaats dynamische GOEDGEKEURD/AFGEKEURD-stempels met naam en datum, voeg samen, vat samen en print.
