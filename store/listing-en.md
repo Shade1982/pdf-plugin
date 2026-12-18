@@ -4,7 +4,7 @@
 PDF Studio – View, Sign, Stamp & Merge
 
 ## Short description (max 132)
-Open PDFs in the browser, fill & sign, add dynamic APPROVED/REJECTED stamps with name and date, merge files, summarise with AI and print.
+Open, edit, fill & sign PDFs; dynamic APPROVED/REJECTED stamps with name and date; markup, page organiser, merge, AI summary, print.
 
 ## Description (max 10 000)
 PDF Studio opens PDF files directly in your browser and adds the tools you usually need a desktop application for – including dynamic approval stamps.
@@ -23,6 +23,13 @@ DYNAMIC STAMPS
 • Built-in APPROVED, REJECTED, REVIEWED, RECEIVED, SIGNED, DRAFT, FINAL, CONFIDENTIAL and VOID.
 • Dynamic stamps automatically include your name, the date and time, and optionally a comment (for example the reason for a rejection).
 • Create your own stamps with custom text, colour and border.
+
+EDIT
+• Whiteout & type over: drag across text to cover it and type the replacement.
+• Black-out boxes, rectangles, ellipses, lines, arrows, freehand pen, insert images; undo/redo.
+• Highlight, underline, strikethrough and sticky notes – saved as real PDF annotations that other readers show too.
+• Organise pages: reorder, rotate, delete, insert from another PDF, extract, crop.
+• Headers, footers, page numbers and watermarks.
 
 COMBINE
 • Merge any number of PDFs, change the order and pick page ranges. Include the document you are editing.

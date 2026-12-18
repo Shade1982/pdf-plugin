@@ -58,7 +58,27 @@ export interface StampTemplate {
   builtin?: boolean;
 }
 
-export type OverlayKind = 'image' | 'text' | 'check';
+export type OverlayKind =
+  | 'image'
+  | 'text'
+  | 'check'
+  | 'rect'
+  | 'ellipse'
+  | 'line'
+  | 'arrow'
+  | 'ink'
+  | 'highlight'
+  | 'underline'
+  | 'strikeout'
+  | 'note';
+
+/** Kinds that are written as real PDF annotations (editable in other viewers) rather than burnt in. */
+export const ANNOTATION_KINDS: ReadonlySet<OverlayKind> = new Set(['highlight', 'underline', 'strikeout', 'note']);
+
+export interface Point {
+  x: number;
+  y: number;
+}
 
 /**
  * An element placed on top of a page. Coordinates are in PDF points inside the
@@ -75,7 +95,28 @@ export interface Overlay {
   dataUrl?: string;
   text?: string;
   fontSize?: number;
+  /** Text / stroke colour (CSS hex). */
   color?: string;
+  /** Fill colour for shapes (CSS hex); undefined = no fill. */
+  fill?: string;
+  strokeWidth?: number;
+  /** 0–1, default 1. */
+  opacity?: number;
+  /** Extra rotation in degrees (clockwise on screen), used for watermarks. */
+  rotation?: number;
   /** Keep aspect ratio when resizing (images). */
   lockAspect?: boolean;
+  /** Not draggable/resizable (headers, footers, watermark). */
+  locked?: boolean;
+  /** Groups related overlays so they can be removed together, e.g. "header". */
+  group?: string;
+  /** Polyline points for ink/line/arrow, relative to (x, y) of the box. */
+  points?: Point[];
+  /** Text-markup rectangles (one per line fragment), in page coordinates. */
+  quads?: Array<{ x: number; y: number; w: number; h: number }>;
+  /** Author for annotations (sticky notes). */
+  author?: string;
+  createdAt?: number;
 }
+
+export const SHAPE_KINDS: ReadonlySet<OverlayKind> = new Set(['rect', 'ellipse', 'line', 'arrow', 'ink']);

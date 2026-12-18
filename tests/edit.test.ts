@@ -1,6 +1,6 @@
-import { PDFDocument, StandardFonts } from 'pdf-lib';
+import { PDFArray, PDFDict, PDFDocument, PDFHexString, PDFName, StandardFonts } from 'pdf-lib';
 import { describe, expect, it } from 'vitest';
-import { flattenOverlays, mergePdfs, pdfPageCount } from '../src/pdf/edit';
+import { applyPageOps, extractPages, flattenOverlays, insertPages, mergePdfs, pdfPageCount } from '../src/pdf/edit';
 
 // 1x1 transparent PNG
 const PNG =
@@ -65,5 +65,78 @@ describe('flattenOverlays', () => {
     );
     expect(called).toBe(1);
     expect((await PDFDocument.load(out)).getPageCount()).toBe(1);
+  });
+});
+
+describe('shapes and annotations', () => {
+  it('burns shapes into the content stream and writes markup/notes as annotations', async () => {
+    const src = await makePdf([{ w: 612, h: 792 }, { w: 612, h: 792, rotate: 90 }]);
+    const out = await flattenOverlays(src, [
+      { id: 'w', page: 1, kind: 'rect', x: 50, y: 50, w: 200, h: 20, fill: '#ffffff' },
+      { id: 'b', page: 1, kind: 'rect', x: 50, y: 80, w: 200, h: 20, fill: '#000000', opacity: 0.5 },
+      { id: 'e', page: 1, kind: 'ellipse', x: 50, y: 120, w: 100, h: 60, color: '#d93025', strokeWidth: 3 },
+      { id: 'a', page: 2, kind: 'arrow', x: 10, y: 10, w: 100, h: 50, color: '#1a73e8', points: [{ x: 0, y: 0 }, { x: 100, y: 50 }] },
+      { id: 'i', page: 2, kind: 'ink', x: 10, y: 100, w: 50, h: 50, color: '#000000', points: [{ x: 0, y: 0 }, { x: 10, y: 20 }, { x: 50, y: 50 }] },
+      { id: 'h', page: 1, kind: 'highlight', x: 50, y: 300, w: 200, h: 14, quads: [{ x: 50, y: 300, w: 200, h: 14 }, { x: 50, y: 316, w: 120, h: 14 }], author: 'Ada' },
+      { id: 'u', page: 1, kind: 'underline', x: 50, y: 340, w: 200, h: 14 },
+      { id: 's', page: 2, kind: 'strikeout', x: 50, y: 340, w: 200, h: 14 },
+      { id: 'n', page: 1, kind: 'note', x: 400, y: 100, w: 20, h: 20, text: 'Please check', author: 'Ada', createdAt: Date.UTC(2026, 11, 18, 10, 0, 0) },
+    ]);
+    const doc = await PDFDocument.load(out);
+    const p1 = doc.getPage(0);
+    const annots1 = p1.node.Annots()!;
+    // highlight + underline + note + popup
+    expect(annots1.size()).toBe(4);
+    const subtypes = annots1.asArray().map((ref) => String((doc.context.lookup(ref) as PDFDict).get(PDFName.of('Subtype'))));
+    expect(subtypes).toEqual(['/Highlight', '/Underline', '/Text', '/Popup']);
+    const highlight = doc.context.lookup(annots1.get(0)) as PDFDict;
+    expect(String(highlight.get(PDFName.of('QuadPoints')))).toMatch(/^\[ .* \]$/);
+    expect((highlight.get(PDFName.of('QuadPoints')) as PDFArray).size()).toBe(16);
+    expect(highlight.has(PDFName.of('AP'))).toBe(true);
+    const note = doc.context.lookup(annots1.get(2)) as PDFDict;
+    expect((note.get(PDFName.of('Contents')) as PDFHexString).decodeText()).toBe('Please check');
+    expect(String(note.get(PDFName.of('M')))).toContain('D:20261218');
+
+    const p2 = doc.getPage(1);
+    expect(p2.node.Annots()!.size()).toBe(1);
+    expect(String((doc.context.lookup(p2.node.Annots()!.get(0)) as PDFDict).get(PDFName.of('Subtype')))).toBe('/StrikeOut');
+  });
+
+  it('burns markup when annotations are disabled', async () => {
+    const src = await makePdf([{ w: 612, h: 792 }]);
+    const out = await flattenOverlays(src, [
+      { id: 'h', page: 1, kind: 'highlight', x: 50, y: 300, w: 200, h: 14 },
+      { id: 'n', page: 1, kind: 'note', x: 400, y: 100, w: 20, h: 20, text: 'x' },
+    ], { annotations: false });
+    const doc = await PDFDocument.load(out);
+    expect(doc.getPage(0).node.Annots()?.size() ?? 0).toBe(0);
+  });
+});
+
+describe('page operations', () => {
+  it('reorders, drops, rotates and crops pages', async () => {
+    const src = await makePdf([{ w: 100, h: 200 }, { w: 300, h: 300 }, { w: 400, h: 500 }]);
+    const out = await applyPageOps(src, [
+      { source: 3, rotate: 90 },
+      { source: 1, crop: { x: 10, y: 20, w: 50, h: 100 } },
+    ]);
+    const doc = await PDFDocument.load(out);
+    expect(doc.getPageCount()).toBe(2);
+    expect(doc.getPage(0).getSize()).toEqual({ width: 400, height: 500 });
+    expect(doc.getPage(0).getRotation().angle).toBe(90);
+    const crop = doc.getPage(1).getCropBox();
+    expect(crop).toEqual({ x: 10, y: 200 - 20 - 100, width: 50, height: 100 });
+  });
+
+  it('inserts and extracts pages', async () => {
+    const a = await makePdf([{ w: 100, h: 100 }, { w: 100, h: 100 }], 'a');
+    const b = await makePdf([{ w: 200, h: 200 }], 'b');
+    const inserted = await insertPages(a, b, 1);
+    const doc = await PDFDocument.load(inserted);
+    expect(doc.getPageCount()).toBe(3);
+    expect(doc.getPage(1).getSize()).toEqual({ width: 200, height: 200 });
+    const extracted = await PDFDocument.load(await extractPages(inserted, [2]));
+    expect(extracted.getPageCount()).toBe(1);
+    expect(extracted.getPage(0).getSize()).toEqual({ width: 200, height: 200 });
   });
 });

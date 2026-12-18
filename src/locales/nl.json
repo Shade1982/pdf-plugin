@@ -706,5 +706,287 @@
   },
   "optFooter": {
     "message": "PDF Studio · Weergave door <a href=\"https://mozilla.github.io/pdf.js/\" target=\"_blank\" rel=\"noreferrer\">pdf.js</a> · Bewerking door <a href=\"https://pdf-lib.js.org/\" target=\"_blank\" rel=\"noreferrer\">pdf-lib</a>"
+  },
+  "editTitle": {
+    "message": "Bewerkgereedschap: wit maken, vormen, tekenen, afbeeldingen"
+  },
+  "markup": {
+    "message": "Markeren"
+  },
+  "markupTitle": {
+    "message": "Markeren, onderstrepen, doorhalen, notities"
+  },
+  "document": {
+    "message": "Document"
+  },
+  "documentTitle": {
+    "message": "Pagina's, bijsnijden, kop- en voetteksten, watermerk"
+  },
+  "toolWhiteout": {
+    "message": "Wit maken & overtypen"
+  },
+  "toolBlackout": {
+    "message": "Zwart maken"
+  },
+  "toolRect": {
+    "message": "Rechthoek"
+  },
+  "toolEllipse": {
+    "message": "Ellips"
+  },
+  "toolLine": {
+    "message": "Lijn"
+  },
+  "toolArrow": {
+    "message": "Pijl"
+  },
+  "toolInk": {
+    "message": "Pen (vrije hand)"
+  },
+  "toolImage": {
+    "message": "Afbeelding invoegen…"
+  },
+  "toolHighlight": {
+    "message": "Markeren"
+  },
+  "toolUnderline": {
+    "message": "Onderstrepen"
+  },
+  "toolStrikeout": {
+    "message": "Doorhalen"
+  },
+  "toolNote": {
+    "message": "Notitie"
+  },
+  "toolCrop": {
+    "message": "Pagina bijsnijden"
+  },
+  "pagesPanel": {
+    "message": "Pagina's ordenen…"
+  },
+  "headerFooter": {
+    "message": "Kop-/voettekst & paginanummers…"
+  },
+  "watermark": {
+    "message": "Watermerk…"
+  },
+  "undo": {
+    "message": "Ongedaan maken (Ctrl+Z)"
+  },
+  "redo": {
+    "message": "Opnieuw (Ctrl+Y)"
+  },
+  "optColor": {
+    "message": "Kleur"
+  },
+  "optFill": {
+    "message": "Vulling"
+  },
+  "optStroke": {
+    "message": "Dikte"
+  },
+  "optOpacity": {
+    "message": "Dekking"
+  },
+  "optFontSize": {
+    "message": "Grootte"
+  },
+  "fillNone": {
+    "message": "Geen"
+  },
+  "fillWhite": {
+    "message": "Wit"
+  },
+  "fillBlack": {
+    "message": "Zwart"
+  },
+  "fillYellow": {
+    "message": "Geel"
+  },
+  "fillSame": {
+    "message": "Zelfde als kleur"
+  },
+  "selectedItem": {
+    "message": "Geselecteerd item"
+  },
+  "tool_select": {
+    "message": "Selecteren"
+  },
+  "tool_text": {
+    "message": "Tekst"
+  },
+  "tool_check": {
+    "message": "Vinkje"
+  },
+  "tool_place": {
+    "message": "Plaatsen"
+  },
+  "tool_whiteout": {
+    "message": "Wit maken"
+  },
+  "tool_blackout": {
+    "message": "Zwart maken"
+  },
+  "tool_rect": {
+    "message": "Rechthoek"
+  },
+  "tool_ellipse": {
+    "message": "Ellips"
+  },
+  "tool_line": {
+    "message": "Lijn"
+  },
+  "tool_arrow": {
+    "message": "Pijl"
+  },
+  "tool_ink": {
+    "message": "Pen"
+  },
+  "tool_highlight": {
+    "message": "Markeren"
+  },
+  "tool_underline": {
+    "message": "Onderstrepen"
+  },
+  "tool_strikeout": {
+    "message": "Doorhalen"
+  },
+  "tool_note": {
+    "message": "Notitie"
+  },
+  "tool_crop": {
+    "message": "Bijsnijden"
+  },
+  "hintText": {
+    "message": "Klik op de pagina om tekst toe te voegen."
+  },
+  "hintCheck": {
+    "message": "Klik op de pagina om een vinkje toe te voegen."
+  },
+  "hintDrag": {
+    "message": "Sleep over de pagina om te tekenen."
+  },
+  "hintInk": {
+    "message": "Teken uit de vrije hand met muis, pen of vinger."
+  },
+  "hintWhiteout": {
+    "message": "Sleep over de tekst die je wilt vervangen – een wit vlak dekt die af en er opent een tekstvak om de nieuwe tekst te typen."
+  },
+  "hintBlackout": {
+    "message": "Sleep over de inhoud die je zwart wilt maken."
+  },
+  "hintMarkup": {
+    "message": "Selecteer tekst in het document om toe te passen."
+  },
+  "hintNote": {
+    "message": "Klik op de pagina om een notitie toe te voegen."
+  },
+  "hintCrop": {
+    "message": "Sleep het gebied dat je wilt behouden; alles erbuiten wordt van de pagina verwijderd."
+  },
+  "hintPlace": {
+    "message": "Klik op de pagina om te plaatsen."
+  },
+  "notePlaceholder": {
+    "message": "Schrijf een opmerking…"
+  },
+  "placeImage": {
+    "message": "Klik op de pagina om de afbeelding te plaatsen"
+  },
+  "imageFailed": {
+    "message": "Kan afbeelding niet laden: $1"
+  },
+  "pagesPanelTitle": {
+    "message": "Pagina's"
+  },
+  "pagesInsert": {
+    "message": "+ Invoegen"
+  },
+  "pagesInsertTitle": {
+    "message": "Pagina's uit een PDF invoegen na de geselecteerde pagina"
+  },
+  "pagesRotate": {
+    "message": "Draaien"
+  },
+  "pagesRotateTitle": {
+    "message": "90° rechtsom draaien"
+  },
+  "pagesExtract": {
+    "message": "Uitpakken"
+  },
+  "pagesExtractTitle": {
+    "message": "Geselecteerde pagina's openen als nieuw document"
+  },
+  "pagesSelectAll": {
+    "message": "Alles selecteren"
+  },
+  "pagesSelect": {
+    "message": "Pagina selecteren"
+  },
+  "pagesHint": {
+    "message": "Sleep miniaturen om de volgorde te wijzigen. Vink pagina's aan om er meerdere tegelijk te draaien, verwijderen of uit te pakken."
+  },
+  "pagesCannotDeleteLast": {
+    "message": "Een document moet minstens één pagina houden"
+  },
+  "pagesDeleteConfirm": {
+    "message": "$1 pagina's verwijderen?"
+  },
+  "pagesInserted": {
+    "message": "$1 pagina('s) ingevoegd"
+  },
+  "pagesOpFailed": {
+    "message": "Paginabewerking mislukt: $1"
+  },
+  "cropConfirm": {
+    "message": "Pagina $1 bijsnijden tot het geselecteerde gebied?"
+  },
+  "headerFooterTitle": {
+    "message": "Kop-/voettekst & paginanummers"
+  },
+  "hfHeader": {
+    "message": "Koptekst"
+  },
+  "hfFooter": {
+    "message": "Voettekst"
+  },
+  "hfLeft": {
+    "message": "links"
+  },
+  "hfCenter": {
+    "message": "midden"
+  },
+  "hfRight": {
+    "message": "rechts"
+  },
+  "hfFirstPage": {
+    "message": "Beginnen op pagina"
+  },
+  "hfHelp": {
+    "message": "Plaatshouders: <code>{page}</code> paginanummer, <code>{pages}</code> totaal, <code>{date}</code>, <code>{datetime}</code>, <code>{file}</code> bestandsnaam, <code>{name}</code> je naam."
+  },
+  "watermarkTitle": {
+    "message": "Watermerk"
+  },
+  "watermarkText": {
+    "message": "Tekst"
+  },
+  "watermarkDefault": {
+    "message": "VERTROUWELIJK"
+  },
+  "watermarkDiagonal": {
+    "message": "Diagonaal"
+  },
+  "menuRemoveHeaderFooter": {
+    "message": "Kop-/voettekst/paginanummers verwijderen"
+  },
+  "menuRemoveWatermark": {
+    "message": "Watermerk verwijderen"
+  },
+  "removed": {
+    "message": "Verwijderd"
+  },
+  "nothingToRemove": {
+    "message": "Niets om te verwijderen"
   }
 }

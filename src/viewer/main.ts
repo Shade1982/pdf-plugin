@@ -1,15 +1,19 @@
 import 'pdfjs-dist/web/pdf_viewer.css';
 import type { PDFDocumentProxy } from 'pdfjs-dist';
-import { flattenOverlays } from '../pdf/edit';
+import { applyPageOps, extractPages, flattenOverlays, insertPages, pdfPageCount, type PageOp } from '../pdf/edit';
+import type { PageBox } from '../pdf/geometry';
 import { $, el } from '../shared/dom';
-import { takeHandoff } from '../shared/handoff';
+import { putHandoff, takeHandoff } from '../shared/handoff';
 import { initI18n, localizeDom, t } from '../shared/i18n';
 import { sendToBackground } from '../shared/messages';
 import { getSettings } from '../shared/storage';
 import type { Overlay } from '../shared/types';
 import { fileNameFromUrl, parseFileParam, stripPdfExtension } from '../shared/url';
+import { HEADER_GROUP, WATERMARK_GROUP, openHeaderFooterDialog, openWatermarkDialog, reapplyHeaderFooter } from './decorations';
+import { TOOL_SHORTCUTS, ToolOptionsBar, remapOverlays } from './editing';
 import { showMergePanel } from './merge-panel';
 import { OverlayManager } from './overlays';
+import { PagesPanel } from './pages-panel';
 import { EventBus, PDFFindController, PDFLinkService, PDFViewer, configurePdfjs, loadPdf, pdfjs } from './pdfjs';
 import { printPdf } from './print';
 import { openSignatureDialog } from './signature-dialog';
@@ -42,7 +46,16 @@ linkService.setViewer(viewer);
 const overlays = new OverlayManager();
 overlays.attach(viewer);
 const tools = new ToolController(overlays, container, onToolChanged);
+const toolOptions = new ToolOptionsBar(tools, overlays);
 const panel = new SidePanel($('sidePanel'), $('main'));
+const pagesPanel = new PagesPanel($('pagesPanel'), $('main'), {
+  pdf: () => doc?.pdf ?? null,
+  currentPage: () => viewer.currentPageNumber,
+  goTo: (page) => (viewer.currentPageNumber = page),
+  applyOps: (ops) => runPageOps(ops),
+  insertFiles: (at) => insertPdfFiles(at),
+  extract: (pages) => extractToNewTab(pages),
+});
 
 interface DocState {
   pdf: PDFDocumentProxy;
@@ -55,14 +68,21 @@ let doc: DocState | null = null;
 
 // ---------- Loading ----------
 
-async function openBytes(bytes: Uint8Array, name: string, sourceUrl: string | null = null): Promise<void> {
+async function openBytes(
+  bytes: Uint8Array,
+  name: string,
+  sourceUrl: string | null = null,
+  opts: { keepOverlays?: Overlay[]; keepPage?: number } = {},
+): Promise<void> {
   try {
+    const previousScale = doc ? viewer.currentScaleValue : null;
     if (doc) {
       viewer.setDocument(null);
       linkService.setDocument(null);
       await doc.pdf.loadingTask.destroy();
       doc = null;
-      overlays.clear();
+      if (opts.keepOverlays) overlays.replaceAll(opts.keepOverlays);
+      else overlays.replaceAll([]);
     }
     // pdf.js transfers the buffer to the worker; keep a copy for merge/flatten.
     const original = bytes.slice();
@@ -70,7 +90,8 @@ async function openBytes(bytes: Uint8Array, name: string, sourceUrl: string | nu
     doc = { pdf, name, sourceUrl, original, dirty: false };
     // Register before setDocument: pagesinit fires as soon as the first page is known.
     eventBus.on('pagesinit', () => {
-      viewer.currentScaleValue = defaultZoom === '100' ? '1' : defaultZoom;
+      viewer.currentScaleValue = opts.keepPage && previousScale ? previousScale : defaultZoom === '100' ? '1' : defaultZoom;
+      if (opts.keepPage) viewer.currentPageNumber = Math.min(opts.keepPage, pdf.numPages);
     }, { once: true });
     viewer.setDocument(pdf);
     linkService.setDocument(pdf, (sourceUrl ?? null) as never);
@@ -83,6 +104,9 @@ async function openBytes(bytes: Uint8Array, name: string, sourceUrl: string | nu
     const storage = pdf.annotationStorage as unknown as { onSetModified: (() => void) | null; onResetModified: (() => void) | null };
     storage.onSetModified = () => markDirty();
     storage.onResetModified = () => markDirty(false);
+    // Per-page viewports are placeholders (cloned from page 1) until all pages are initialised.
+    await viewer.pagesPromise;
+    void pagesPanel.refresh();
   } catch (e) {
     const msg = (e as Error).message || String(e);
     toast(t('errOpenPdf', msg), 'error', 6000);
@@ -119,6 +143,101 @@ function markDirty(flag = true) {
   if (doc) doc.dirty = flag;
 }
 
+// ---------- Page operations ----------
+
+/** Current page boxes (displayed frame) for every page, for overlay remapping. */
+async function allPageBoxes(): Promise<Map<number, PageBox>> {
+  const map = new Map<number, PageBox>();
+  if (!doc) return map;
+  for (let p = 1; p <= doc.pdf.numPages; p++) {
+    const box = overlays.pageBox(p);
+    if (box) {
+      map.set(p, box);
+      continue;
+    }
+    const page = await doc.pdf.getPage(p);
+    const vp = page.getViewport({ scale: 1 });
+    const vb = vp.viewBox as number[];
+    map.set(p, { width: vb[2]! - vb[0]!, height: vb[3]! - vb[1]!, rotation: vp.rotation });
+  }
+  return map;
+}
+
+/** Applies reorder/delete/rotate/crop to the document bytes and reloads, keeping overlays. */
+async function runPageOps(ops: PageOp[]): Promise<void> {
+  if (!doc) return;
+  if (!ops.length) return toast(t('pagesCannotDeleteLast'), 'error');
+  try {
+    const boxes = await allPageBoxes();
+    const hasFormChanges = doc.pdf.annotationStorage.size > 0;
+    const base = hasFormChanges ? await doc.pdf.saveDocument() : doc.original;
+    const bytes = await applyPageOps(base, ops);
+    // Page numbers are literal text; drop them here and regenerate after the reload.
+    const kept = remapOverlays(overlays.all().filter((o) => o.group !== HEADER_GROUP), ops, boxes);
+    const hadHeader = overlays.hasGroup(HEADER_GROUP);
+    const current = viewer.currentPageNumber;
+    const newIndex = ops.findIndex((o) => o.source === current);
+    await openBytes(bytes, doc.name, doc.sourceUrl, { keepOverlays: kept, keepPage: newIndex >= 0 ? newIndex + 1 : 1 });
+    if (doc) {
+      doc.dirty = true;
+      if (hadHeader) await reapplyHeaderFooter(overlays, doc.pdf, doc.name, await getSettings());
+    }
+  } catch (e) {
+    toast(t('pagesOpFailed', (e as Error).message), 'error');
+  }
+}
+
+async function insertPdfFiles(at: number): Promise<void> {
+  if (!doc) return;
+  const files = await pickFiles(insertPdfInput);
+  if (!files.length) return;
+  try {
+    const hasFormChanges = doc.pdf.annotationStorage.size > 0;
+    let bytes = hasFormChanges ? await doc.pdf.saveDocument() : doc.original;
+    let inserted = 0;
+    for (const f of files) {
+      const other = await readFileBytes(f);
+      const before = await pdfPageCount(bytes);
+      bytes = await insertPages(bytes, other, at + inserted);
+      inserted += (await pdfPageCount(bytes)) - before;
+    }
+    // Overlays on pages after the insertion point move down by `inserted`; page numbers are regenerated.
+    const hadHeader = overlays.hasGroup(HEADER_GROUP);
+    const kept = overlays
+      .all()
+      .filter((o) => o.group !== HEADER_GROUP)
+      .map((o) => (o.page > at ? { ...o, page: o.page + inserted } : o));
+    await openBytes(bytes, doc.name, doc.sourceUrl, { keepOverlays: kept, keepPage: at + 1 });
+    if (doc) {
+      doc.dirty = true;
+      if (hadHeader) await reapplyHeaderFooter(overlays, doc.pdf, doc.name, await getSettings());
+    }
+    toast(t('pagesInserted', inserted));
+  } catch (e) {
+    toast(t('pagesOpFailed', (e as Error).message), 'error');
+  }
+}
+
+async function extractToNewTab(pages: number[]): Promise<void> {
+  if (!doc) return;
+  try {
+    const bytes = await extractPages(await exportBytes(), pages);
+    const name = `${stripPdfExtension(doc.name)}-p${pages.length === 1 ? pages[0] : `${pages[0]}-${pages[pages.length - 1]}`}.pdf`;
+    const id = await putHandoff(name, bytes);
+    const res = await sendToBackground({ type: 'open-viewer', docId: id });
+    if (!res.ok) downloadBytes(bytes, name);
+  } catch (e) {
+    toast(t('pagesOpFailed', (e as Error).message), 'error');
+  }
+}
+
+tools.onCrop = async (page, rect) => {
+  if (!doc) return;
+  if (!(await confirmDialog(t('toolCrop'), t('cropConfirm', page), t('toolCrop')))) return;
+  const ops: PageOp[] = Array.from({ length: doc.pdf.numPages }, (_, i) => ({ source: i + 1, ...(i + 1 === page ? { crop: rect } : {}) }));
+  await runPageOps(ops);
+};
+
 // ---------- Saving ----------
 
 /** Current document with form values and overlays burnt in. */
@@ -145,8 +264,8 @@ async function rasterizeTextOverlay(ov: Overlay): Promise<string> {
 
 function outputName(): string {
   if (!doc) return 'document.pdf';
-  const edited = overlays.count > 0 || doc.pdf.annotationStorage.size > 0;
-  return edited ? `${stripPdfExtension(doc.name)}-signed.pdf` : doc.name;
+  const edited = overlays.count > 0 || doc.pdf.annotationStorage.size > 0 || doc.dirty;
+  return edited ? `${stripPdfExtension(doc.name)}-edited.pdf` : doc.name;
 }
 
 async function save(): Promise<void> {
@@ -186,6 +305,8 @@ function pickFiles(input: HTMLInputElement): Promise<File[]> {
 
 const fileInput = $<HTMLInputElement>('fileInput');
 const mergeInput = $<HTMLInputElement>('mergeInput');
+const imageInput = $<HTMLInputElement>('imageInput');
+const insertPdfInput = $<HTMLInputElement>('insertPdfInput');
 
 for (const id of ['btnOpen', 'btnOpenEmpty']) {
   $(id).addEventListener('click', async () => {
@@ -237,14 +358,94 @@ eventBus.on('scalechanging', (evt: { scale: number; presetValue?: string }) => {
 // Tools
 for (const btn of document.querySelectorAll<HTMLButtonElement>('.tool[data-tool]')) {
   btn.addEventListener('click', () => {
-    const t = btn.dataset['tool'] as Tool;
-    tools.setTool(tools.current === t ? 'select' : t);
+    const next = btn.dataset['tool'] as Tool;
+    if (!doc && next !== 'select') return toast(t('openPdfFirst'), 'error');
+    tools.setTool(tools.current === next ? 'select' : next);
     btn.blur();
+    closeDropdowns();
   });
 }
 function onToolChanged(tool: Tool) {
   document.querySelectorAll<HTMLButtonElement>('.tool[data-tool]').forEach((b) => b.classList.toggle('active', b.dataset['tool'] === tool));
+  // Highlight the dropdown that contains the active tool.
+  document.querySelectorAll<HTMLElement>('.dropdown').forEach((dd) => {
+    const active = dd.querySelector(`.tool[data-tool="${tool}"]`) !== null;
+    dd.querySelector(':scope > .tb')?.classList.toggle('active', active);
+  });
+  toolOptions.showForTool(tool);
 }
+
+// Dropdown menus
+function closeDropdowns() {
+  document.querySelectorAll('.dropdown.open').forEach((d) => d.classList.remove('open'));
+}
+for (const dd of document.querySelectorAll<HTMLElement>('.dropdown')) {
+  const trigger = dd.querySelector<HTMLButtonElement>(':scope > .tb')!;
+  trigger.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const open = dd.classList.contains('open');
+    closeDropdowns();
+    menu.classList.add('hidden');
+    if (!open) dd.classList.add('open');
+  });
+  dd.querySelector('.dropdown-menu')!.addEventListener('click', (e) => {
+    if ((e.target as HTMLElement).closest('button')) closeDropdowns();
+  });
+}
+document.addEventListener('click', (e) => {
+  if (!(e.target as HTMLElement).closest('.dropdown')) closeDropdowns();
+});
+
+// Undo / redo
+const undoBtn = $<HTMLButtonElement>('btnUndo');
+const redoBtn = $<HTMLButtonElement>('btnRedo');
+overlays.onChange(() => {
+  undoBtn.disabled = !overlays.canUndo;
+  redoBtn.disabled = !overlays.canRedo;
+});
+undoBtn.addEventListener('click', () => overlays.undo());
+redoBtn.addEventListener('click', () => overlays.redo());
+
+// Image insertion
+$('toolImage').addEventListener('click', async () => {
+  if (!doc) return toast(t('openPdfFirst'), 'error');
+  const [file] = await pickFiles(imageInput);
+  if (!file) return;
+  try {
+    const bitmap = await createImageBitmap(file);
+    const maxSide = 2000;
+    const ratio = Math.min(1, maxSide / Math.max(bitmap.width, bitmap.height));
+    const canvas = el('canvas');
+    canvas.width = Math.round(bitmap.width * ratio);
+    canvas.height = Math.round(bitmap.height * ratio);
+    canvas.getContext('2d')!.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    bitmap.close();
+    const isJpeg = file.type === 'image/jpeg';
+    const dataUrl = isJpeg ? canvas.toDataURL('image/jpeg', 0.92) : canvas.toDataURL('image/png');
+    // Default to roughly half the page width.
+    const box = overlays.pageBox(viewer.currentPageNumber);
+    const targetW = box ? Math.min(canvas.width * 0.75, box.width * 0.5) : 250;
+    tools.place({ dataUrl, width: targetW, height: (canvas.height / canvas.width) * targetW });
+    toast(t('placeImage'));
+  } catch (e) {
+    toast(t('imageFailed', (e as Error).message), 'error');
+  }
+});
+
+// Document menu
+$('btnPages').addEventListener('click', () => {
+  if (!doc) return toast(t('openPdfFirst'), 'error');
+  pagesPanel.toggle();
+});
+$('btnHeaderFooter').addEventListener('click', async () => {
+  if (!doc) return toast(t('openPdfFirst'), 'error');
+  await openHeaderFooterDialog(overlays, doc.pdf, doc.name, await getSettings());
+});
+$('btnWatermark').addEventListener('click', async () => {
+  if (!doc) return toast(t('openPdfFirst'), 'error');
+  await openWatermarkDialog(overlays, doc.pdf);
+});
+eventBus.on('pagechanging', (evt: { pageNumber: number }) => pagesPanel.markCurrent(evt.pageNumber));
 
 $('toolSign').addEventListener('click', async () => {
   if (!doc) return toast(t('openPdfFirst'), 'error');
@@ -346,6 +547,12 @@ menu.addEventListener('click', async (e) => {
     case 'clear-overlays':
       if (overlays.count && (await confirmDialog(t('clearOverlaysTitle'), t('clearOverlaysConfirm', overlays.count), t('remove')))) overlays.clear();
       break;
+    case 'remove-header-footer':
+      toast(overlays.removeGroup(HEADER_GROUP) ? t('removed') : t('nothingToRemove'));
+      break;
+    case 'remove-watermark':
+      toast(overlays.removeGroup(WATERMARK_GROUP) ? t('removed') : t('nothingToRemove'));
+      break;
     case 'about':
       toast(`${t('appName')} ${chrome.runtime?.getManifest?.().version ?? ''} – pdf.js ${pdfjs.version}`, 'info', 5000);
       break;
@@ -355,8 +562,21 @@ menu.addEventListener('click', async (e) => {
 // Keyboard shortcuts
 document.addEventListener('keydown', (e) => {
   const mod = e.ctrlKey || e.metaKey;
+  const inField = ['INPUT', 'TEXTAREA', 'SELECT'].includes((document.activeElement as HTMLElement)?.tagName);
+  if (!mod && !e.altKey && !inField && doc && !document.querySelector('dialog[open]')) {
+    const shortcut = TOOL_SHORTCUTS[e.key.toLowerCase()];
+    if (shortcut && !e.shiftKey) {
+      e.preventDefault();
+      tools.setTool(tools.current === shortcut && shortcut !== 'select' ? 'select' : shortcut);
+      return;
+    }
+    if (e.key.toLowerCase() === 'i' && !e.shiftKey) {
+      e.preventDefault();
+      $('toolImage').click();
+      return;
+    }
+  }
   if (!mod) return;
-  const inField = ['INPUT', 'TEXTAREA'].includes((document.activeElement as HTMLElement)?.tagName);
   switch (e.key.toLowerCase()) {
     case 'o':
       e.preventDefault();
@@ -424,7 +644,7 @@ for (const target of [document.body]) {
 }
 
 window.addEventListener('beforeunload', (e) => {
-  if (doc && (overlays.count > 0 || doc.dirty)) {
+  if (doc && (overlays.count > 0 || doc.dirty || doc.pdf.annotationStorage.size > 0)) {
     e.preventDefault();
     e.returnValue = '';
   }

@@ -465,3 +465,400 @@ body.drag-over #viewerContainer {
     margin: 0;
   }
 }
+
+/* ---------- Dropdown menus ---------- */
+.dropdown {
+  position: relative;
+}
+.dropdown-menu {
+  display: none;
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  min-width: 260px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  padding: 6px;
+  z-index: 45;
+  flex-direction: column;
+}
+.dropdown.open .dropdown-menu {
+  display: flex;
+}
+.dropdown-menu button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  text-align: left;
+  border: none;
+  background: transparent;
+  padding: 7px 10px;
+  border-radius: 6px;
+  width: 100%;
+}
+.dropdown-menu button:hover,
+.dropdown-menu button.active {
+  background: var(--surface-2);
+}
+.dropdown-menu button.active {
+  color: var(--primary);
+}
+.dropdown-menu button i {
+  font-style: normal;
+  width: 22px;
+  text-align: center;
+  font-size: 14px;
+  border-radius: 3px;
+}
+.dropdown-menu button span {
+  flex: 1;
+}
+.dropdown-menu button kbd {
+  font: 11px ui-monospace, monospace;
+  color: var(--muted);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  padding: 0 4px;
+}
+.dropdown-menu hr {
+  border: none;
+  border-top: 1px solid var(--border);
+  margin: 4px 0;
+}
+.dropdown > .tb.active {
+  background: color-mix(in srgb, var(--primary) 15%, transparent);
+  border-color: var(--primary);
+}
+
+/* ---------- Tool options bar ---------- */
+.toolOptions {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 4px 12px;
+  background: var(--surface-2);
+  border-bottom: 1px solid var(--border);
+  font-size: 12px;
+  flex: 0 0 auto;
+  min-height: 34px;
+  flex-wrap: wrap;
+  z-index: 18;
+}
+.toolOptions-label {
+  font-weight: 600;
+}
+.toolOptions .opt {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.toolOptions .opt.hidden {
+  display: none;
+}
+.toolOptions .color-row button {
+  width: 18px;
+  height: 18px;
+}
+.toolOptions input[type="range"] {
+  width: 90px;
+}
+.toolOptions input[type="number"] {
+  width: 56px;
+  padding: 2px 4px;
+}
+.toolOptions input[type="color"] {
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 50%;
+  background: none;
+}
+.toolOptions-hint {
+  margin-left: auto;
+}
+
+/* ---------- Drawing tools ---------- */
+body.tool-drawing .overlayLayer,
+body.tool-place .overlayLayer {
+  pointer-events: auto;
+  cursor: crosshair;
+}
+body.tool-whiteout .overlayLayer,
+body.tool-blackout .overlayLayer,
+body.tool-rect .overlayLayer,
+body.tool-ellipse .overlayLayer,
+body.tool-crop .overlayLayer {
+  cursor: crosshair;
+}
+body.tool-ink .overlayLayer {
+  cursor: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='20' height='20'><path d='M3 17l3-1 9-9-2-2-9 9z' fill='%23000'/></svg>") 2 18, crosshair;
+}
+body.tool-note .overlayLayer {
+  cursor: copy;
+}
+body.tool-drawing .textLayer,
+body.tool-place .textLayer {
+  pointer-events: none;
+}
+body.tool-markup .textLayer {
+  cursor: text;
+}
+body.tool-markup .textLayer ::selection {
+  background: color-mix(in srgb, var(--primary) 35%, transparent);
+}
+.dragPreview {
+  position: absolute;
+  z-index: 6;
+  pointer-events: none;
+  box-sizing: border-box;
+}
+.dragPreview.whiteout {
+  background: #fff;
+  outline: 1px dashed #888;
+}
+.dragPreview.blackout {
+  background: #000;
+}
+.dragPreview.rect,
+.dragPreview.ellipse,
+.dragPreview.crop {
+  border: 1.5px dashed var(--primary);
+}
+.dragPreview.ellipse {
+  border-radius: 50%;
+}
+.dragPreview.crop {
+  background: rgba(26, 115, 232, 0.08);
+  box-shadow: 0 0 0 4000px rgba(0, 0, 0, 0.35);
+}
+.dragPreview svg {
+  overflow: visible;
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 1px;
+  height: 1px;
+}
+
+/* Shape overlays */
+.overlayLayer .overlay.rect,
+.overlayLayer .overlay.ellipse,
+.overlayLayer .overlay.line,
+.overlayLayer .overlay.arrow,
+.overlayLayer .overlay.ink {
+  border-color: transparent;
+}
+.overlayLayer .overlay svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+  pointer-events: none;
+  overflow: visible;
+}
+.overlayLayer .overlay.line:hover,
+.overlayLayer .overlay.arrow:hover,
+.overlayLayer .overlay.ink:hover,
+.overlayLayer .overlay.line.selected,
+.overlayLayer .overlay.arrow.selected,
+.overlayLayer .overlay.ink.selected {
+  outline: 1px dashed rgba(26, 115, 232, 0.6);
+}
+.overlayLayer .overlay.locked {
+  cursor: default;
+}
+.overlayLayer .overlay.locked:hover {
+  border-color: transparent;
+  outline: 1px dotted rgba(26, 115, 232, 0.4);
+}
+.overlayLayer .overlay.locked textarea {
+  pointer-events: none;
+}
+
+/* Text markup */
+.overlayLayer .overlay.highlight,
+.overlayLayer .overlay.underline,
+.overlayLayer .overlay.strikeout {
+  border-color: transparent;
+  cursor: default;
+}
+.overlayLayer .overlay.highlight:hover,
+.overlayLayer .overlay.highlight.selected,
+.overlayLayer .overlay.underline:hover,
+.overlayLayer .overlay.underline.selected,
+.overlayLayer .overlay.strikeout:hover,
+.overlayLayer .overlay.strikeout.selected {
+  outline: 1px dashed rgba(26, 115, 232, 0.6);
+}
+.overlayLayer .markup {
+  position: absolute;
+  pointer-events: none;
+}
+.overlayLayer .markup.highlight {
+  background: var(--markup-color);
+  mix-blend-mode: multiply;
+}
+.overlayLayer .markup.underline {
+  border-bottom: calc(var(--total-scale-factor) * 1.2px) solid var(--markup-color);
+}
+.overlayLayer .markup.strikeout::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  border-top: calc(var(--total-scale-factor) * 1.2px) solid var(--markup-color);
+}
+
+/* Sticky notes */
+.overlayLayer .overlay.note {
+  border-color: transparent;
+  cursor: pointer;
+  overflow: visible;
+}
+.overlayLayer .overlay.note svg {
+  filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.3));
+}
+.notePopup {
+  position: absolute;
+  left: 110%;
+  top: 0;
+  width: 220px;
+  background: #fff8d6;
+  color: #222;
+  border: 1px solid #e0c870;
+  border-radius: 8px;
+  box-shadow: var(--shadow);
+  padding: 6px;
+  z-index: 30;
+  cursor: default;
+  font-size: 12px;
+  /* Counter the page zoom so the popup stays readable. */
+  transform-origin: 0 0;
+}
+.notePopup-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 4px;
+}
+.notePopup-meta {
+  font-weight: 600;
+  color: #5c4300;
+}
+.notePopup textarea {
+  width: 100%;
+  resize: vertical;
+  background: transparent;
+  border: none;
+  outline: none;
+  font-size: 12px;
+  color: #222;
+}
+
+/* ---------- Pages panel ---------- */
+.pages-panel {
+  position: absolute;
+  top: 0;
+  left: 0;
+  bottom: 0;
+  width: 220px;
+  background: var(--surface);
+  border-right: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  z-index: 15;
+}
+#main.with-pages #viewerContainer {
+  left: 220px;
+}
+.pages-panel header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--border);
+  font-weight: 600;
+}
+.pages-panel .panel-actions {
+  display: flex;
+  gap: 4px;
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--border);
+  flex-wrap: wrap;
+}
+.pages-panel .panel-actions button {
+  padding: 4px 8px;
+  font-size: 12px;
+}
+.pages-panel .thumbs {
+  flex: 1;
+  overflow: auto;
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.thumb {
+  position: relative;
+  border: 2px solid transparent;
+  border-radius: 6px;
+  padding: 4px;
+  background: var(--surface-2);
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+.thumb:hover {
+  border-color: var(--border);
+}
+.thumb.current {
+  border-color: var(--primary);
+}
+.thumb.selected {
+  background: color-mix(in srgb, var(--primary) 15%, var(--surface-2));
+}
+.thumb.dragging {
+  opacity: 0.4;
+}
+.thumb.drop-before {
+  box-shadow: 0 -3px 0 var(--primary);
+}
+.thumb.drop-after {
+  box-shadow: 0 3px 0 var(--primary);
+}
+.thumb canvas,
+.thumb img {
+  max-width: 100%;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
+  background: #fff;
+}
+.thumb .num {
+  font-size: 11px;
+  color: var(--muted);
+}
+.thumb .thumb-actions {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  display: none;
+  gap: 2px;
+}
+.thumb:hover .thumb-actions,
+.thumb.selected .thumb-actions {
+  display: flex;
+}
+.thumb .thumb-actions button {
+  padding: 2px 5px;
+  font-size: 11px;
+  background: var(--surface);
+}
+.thumb input[type="checkbox"] {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+}

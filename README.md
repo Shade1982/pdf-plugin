@@ -12,6 +12,10 @@ tools the official Adobe extension lacks in the browser – most notably
 | --- | --- |
 | **Open & read PDFs** | Clicking any `.pdf` link (or a URL that serves `application/pdf`) opens it in PDF Studio. Also open local files, drag & drop, or use the toolbar popup. Zoom, rotate, page navigation, text selection and full‑text search. |
 | **Fill & Sign** | Interactive AcroForm fields are editable. Add free text and check marks anywhere. Place signatures or initials. |
+| **Edit** | **Whiteout & type over** – drag over existing text to cover it and type replacement text in a matching size (the practical equivalent of Acrobat's "Edit text"). Black‑out boxes, rectangles, ellipses, lines, arrows, freehand pen, insert images. Colour/fill/thickness/opacity options, undo/redo (`Ctrl+Z`/`Y`), single‑key tool shortcuts. |
+| **Markup** | Highlight, underline and strikethrough by selecting text; sticky‑note comments. Saved as real PDF annotations, so they show up (and can be edited/removed) in Acrobat and other readers. |
+| **Pages** | Thumbnail organiser: drag to reorder, rotate, delete, insert pages from other PDFs, extract pages to a new document, crop a page. Your edits follow their pages. |
+| **Headers, footers, watermark** | Page numbers (`{page} / {pages}`), date, file name, your name in header/footer slots; diagonal text watermark. |
 | **Signature stamp** | Draw with mouse / pen / touch, type with a script font, or upload an image (white background removed automatically). Signatures can be saved and reused. |
 | **Dynamic stamps** | Built‑in APPROVED, REJECTED, REVIEWED, RECEIVED, SIGNED, DRAFT, FINAL, CONFIDENTIAL, VOID. Dynamic stamps insert your name, the date/time and (optionally) a comment at the moment they are applied. Create unlimited custom stamps (text, colour, border, which dynamic fields to include); hide built‑ins you don't use. |
 | **Combine / merge** | Combine any number of PDFs, reorder them, pick page ranges (`1-3, 5, 8-`), and open or download the result. The currently open (edited) document can be included. |
@@ -74,9 +78,17 @@ the workflow verifies the tag against the manifest and attaches the zip to a Git
   APPROVED/REJECTED stamps carry the right details. REJECTED asks for a
   comment/reason by default. Custom stamps: *Stamp → + New custom stamp* or
   **Settings → Stamps**.
+* **Editing** – *Edit ▾* holds whiteout/black‑out, shapes, pen and image
+  insertion; *Markup ▾* holds highlight/underline/strikethrough/notes; *Document ▾*
+  opens the page organiser, crop, header/footer and watermark. A bar under the
+  toolbar shows colour, fill, thickness and opacity for the active tool (or the
+  selected item). Headers, footers and watermarks are locked items – remove them
+  via the `⋮` menu.
 * **Shortcuts** – `Ctrl+O` open, `Ctrl+S` save, `Ctrl+P` print, `Ctrl+F` find,
-  `Ctrl +/−/0` zoom, `Esc` leaves the current tool. `Alt+Shift+P` opens the
-  popup.
+  `Ctrl +/−/0` zoom, `Ctrl+Z`/`Ctrl+Y` undo/redo. Tools: `V` select, `T` text,
+  `W` whiteout, `B` black‑out, `R` rectangle, `E` ellipse, `L` line, `A` arrow,
+  `P` pen, `H` highlight, `U` underline, `S` strikethrough, `N` note, `I` image.
+  `Esc` leaves the current tool. `Alt+Shift+P` opens the popup.
 * **Context menu** – right‑click a link → *Open link in PDF Studio*.
 * **Language** – *Automatic* uses the browser UI language (which follows the OS
   by default); override it under **Settings → Language**. Custom stamps keep the
@@ -142,5 +154,18 @@ Form values are written by pdf.js (`saveDocument`). Overlays are stored in
 *displayed‑page* coordinates (points, top‑left origin, page rotation applied)
 and mapped to PDF user space by `src/pdf/geometry.ts`, which accounts for
 `/Rotate` and the CropBox origin so that images appear upright for the reader.
-`flattenOverlays` then draws them with pdf-lib. Non‑Latin text that Helvetica
-cannot encode is rasterised instead.
+`flattenOverlays` then burns images, text, check marks and shapes into the page
+content stream with pdf-lib, and writes highlight/underline/strikeout/note
+overlays as PDF annotations (with appearance streams and popups). Non‑Latin
+text that Helvetica cannot encode is rasterised instead.
+
+Page operations (`applyPageOps`, `insertPages`, `extractPages`) rebuild the
+document bytes and reload it; `remapOverlays` moves existing overlays to their
+new page index and rotates/shifts their geometry, and header/footer text is
+regenerated so page numbers stay correct.
+
+**Why no in‑place text editing?** PDFs store positioned glyphs, not paragraphs,
+usually with subsetted fonts that lack the characters you would type. Acrobat
+gets around this with its own font library and layout engine. The browser
+equivalent is the *Whiteout & type over* tool: cover the old text with a white
+box and type the new text on top.

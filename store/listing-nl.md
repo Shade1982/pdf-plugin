@@ -4,7 +4,7 @@
 PDF Studio – Lezen, Ondertekenen, Stempelen
 
 ## Korte beschrijving (max 132)
-Open PDF's in de browser, vul in en onderteken, plaats dynamische GOEDGEKEURD/AFGEKEURD-stempels met naam en datum, voeg samen, vat samen en print.
+Open, bewerk en onderteken PDF's; GOEDGEKEURD/AFGEKEURD-stempels met naam en datum; markeren, pagina's ordenen, samenvoegen.
 
 ## Beschrijving (max 10 000)
 PDF Studio opent PDF-bestanden rechtstreeks in je browser en voegt de functies toe waar je normaal een desktopprogramma voor nodig hebt – inclusief dynamische goedkeuringsstempels.
@@ -23,6 +23,13 @@ DYNAMISCHE STEMPELS
 • Standaard GOEDGEKEURD, AFGEKEURD, GECONTROLEERD, ONTVANGEN, ONDERTEKEND, CONCEPT, DEFINITIEF, VERTROUWELIJK en ONGELDIG.
 • Dynamische stempels bevatten automatisch je naam, de datum en tijd en optioneel een opmerking (bijvoorbeeld de reden van een afkeuring).
 • Maak eigen stempels met eigen tekst, kleur en rand.
+
+BEWERKEN
+• Wit maken & overtypen: sleep over tekst om die af te dekken en typ de vervangende tekst.
+• Zwarte balken, rechthoeken, ellipsen, lijnen, pijlen, pen uit de vrije hand, afbeeldingen invoegen; ongedaan maken/opnieuw.
+• Markeren, onderstrepen, doorhalen en notities – opgeslagen als echte PDF-annotaties die andere lezers ook tonen.
+• Pagina's ordenen: volgorde wijzigen, draaien, verwijderen, invoegen uit een andere PDF, uitpakken, bijsnijden.
+• Kop- en voetteksten, paginanummers en watermerken.
 
 SAMENVOEGEN
 • Voeg een willekeurig aantal PDF's samen, wijzig de volgorde en kies paginabereiken. Neem het document dat je bewerkt direct mee.

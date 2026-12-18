@@ -706,5 +706,287 @@
   },
   "optFooter": {
     "message": "PDF Studio · Rendering by <a href=\"https://mozilla.github.io/pdf.js/\" target=\"_blank\" rel=\"noreferrer\">pdf.js</a> · Editing by <a href=\"https://pdf-lib.js.org/\" target=\"_blank\" rel=\"noreferrer\">pdf-lib</a>"
+  },
+  "editTitle": {
+    "message": "Editing tools: whiteout, shapes, drawing, images"
+  },
+  "markup": {
+    "message": "Markup"
+  },
+  "markupTitle": {
+    "message": "Highlight, underline, strikethrough, sticky notes"
+  },
+  "document": {
+    "message": "Document"
+  },
+  "documentTitle": {
+    "message": "Pages, crop, headers & footers, watermark"
+  },
+  "toolWhiteout": {
+    "message": "Whiteout & type over"
+  },
+  "toolBlackout": {
+    "message": "Black out"
+  },
+  "toolRect": {
+    "message": "Rectangle"
+  },
+  "toolEllipse": {
+    "message": "Ellipse"
+  },
+  "toolLine": {
+    "message": "Line"
+  },
+  "toolArrow": {
+    "message": "Arrow"
+  },
+  "toolInk": {
+    "message": "Pen (freehand)"
+  },
+  "toolImage": {
+    "message": "Insert image…"
+  },
+  "toolHighlight": {
+    "message": "Highlight"
+  },
+  "toolUnderline": {
+    "message": "Underline"
+  },
+  "toolStrikeout": {
+    "message": "Strikethrough"
+  },
+  "toolNote": {
+    "message": "Sticky note"
+  },
+  "toolCrop": {
+    "message": "Crop page"
+  },
+  "pagesPanel": {
+    "message": "Organise pages…"
+  },
+  "headerFooter": {
+    "message": "Header, footer & page numbers…"
+  },
+  "watermark": {
+    "message": "Watermark…"
+  },
+  "undo": {
+    "message": "Undo (Ctrl+Z)"
+  },
+  "redo": {
+    "message": "Redo (Ctrl+Y)"
+  },
+  "optColor": {
+    "message": "Colour"
+  },
+  "optFill": {
+    "message": "Fill"
+  },
+  "optStroke": {
+    "message": "Thickness"
+  },
+  "optOpacity": {
+    "message": "Opacity"
+  },
+  "optFontSize": {
+    "message": "Size"
+  },
+  "fillNone": {
+    "message": "None"
+  },
+  "fillWhite": {
+    "message": "White"
+  },
+  "fillBlack": {
+    "message": "Black"
+  },
+  "fillYellow": {
+    "message": "Yellow"
+  },
+  "fillSame": {
+    "message": "Same as colour"
+  },
+  "selectedItem": {
+    "message": "Selected item"
+  },
+  "tool_select": {
+    "message": "Select"
+  },
+  "tool_text": {
+    "message": "Text"
+  },
+  "tool_check": {
+    "message": "Check mark"
+  },
+  "tool_place": {
+    "message": "Place"
+  },
+  "tool_whiteout": {
+    "message": "Whiteout"
+  },
+  "tool_blackout": {
+    "message": "Black out"
+  },
+  "tool_rect": {
+    "message": "Rectangle"
+  },
+  "tool_ellipse": {
+    "message": "Ellipse"
+  },
+  "tool_line": {
+    "message": "Line"
+  },
+  "tool_arrow": {
+    "message": "Arrow"
+  },
+  "tool_ink": {
+    "message": "Pen"
+  },
+  "tool_highlight": {
+    "message": "Highlight"
+  },
+  "tool_underline": {
+    "message": "Underline"
+  },
+  "tool_strikeout": {
+    "message": "Strikethrough"
+  },
+  "tool_note": {
+    "message": "Sticky note"
+  },
+  "tool_crop": {
+    "message": "Crop"
+  },
+  "hintText": {
+    "message": "Click on the page to add text."
+  },
+  "hintCheck": {
+    "message": "Click on the page to add a check mark."
+  },
+  "hintDrag": {
+    "message": "Drag on the page to draw."
+  },
+  "hintInk": {
+    "message": "Draw freehand with the mouse, pen or finger."
+  },
+  "hintWhiteout": {
+    "message": "Drag over the text you want to replace – a white box covers it and a text box opens so you can type the new text."
+  },
+  "hintBlackout": {
+    "message": "Drag over the content you want to black out."
+  },
+  "hintMarkup": {
+    "message": "Select text in the document to apply."
+  },
+  "hintNote": {
+    "message": "Click on the page to add a note."
+  },
+  "hintCrop": {
+    "message": "Drag the area to keep; everything outside is removed from the page."
+  },
+  "hintPlace": {
+    "message": "Click on the page to place."
+  },
+  "notePlaceholder": {
+    "message": "Write a comment…"
+  },
+  "placeImage": {
+    "message": "Click on the page to place the image"
+  },
+  "imageFailed": {
+    "message": "Could not load image: $1"
+  },
+  "pagesPanelTitle": {
+    "message": "Pages"
+  },
+  "pagesInsert": {
+    "message": "+ Insert"
+  },
+  "pagesInsertTitle": {
+    "message": "Insert pages from a PDF after the selected page"
+  },
+  "pagesRotate": {
+    "message": "Rotate"
+  },
+  "pagesRotateTitle": {
+    "message": "Rotate 90° clockwise"
+  },
+  "pagesExtract": {
+    "message": "Extract"
+  },
+  "pagesExtractTitle": {
+    "message": "Open the selected pages as a new document"
+  },
+  "pagesSelectAll": {
+    "message": "Select all"
+  },
+  "pagesSelect": {
+    "message": "Select page"
+  },
+  "pagesHint": {
+    "message": "Drag thumbnails to reorder. Tick pages to rotate, delete or extract several at once."
+  },
+  "pagesCannotDeleteLast": {
+    "message": "A document must keep at least one page"
+  },
+  "pagesDeleteConfirm": {
+    "message": "Delete $1 pages?"
+  },
+  "pagesInserted": {
+    "message": "Inserted $1 page(s)"
+  },
+  "pagesOpFailed": {
+    "message": "Page operation failed: $1"
+  },
+  "cropConfirm": {
+    "message": "Crop page $1 to the selected area?"
+  },
+  "headerFooterTitle": {
+    "message": "Header, footer & page numbers"
+  },
+  "hfHeader": {
+    "message": "Header"
+  },
+  "hfFooter": {
+    "message": "Footer"
+  },
+  "hfLeft": {
+    "message": "left"
+  },
+  "hfCenter": {
+    "message": "centre"
+  },
+  "hfRight": {
+    "message": "right"
+  },
+  "hfFirstPage": {
+    "message": "Start on page"
+  },
+  "hfHelp": {
+    "message": "Placeholders: <code>{page}</code> page number, <code>{pages}</code> total, <code>{date}</code>, <code>{datetime}</code>, <code>{file}</code> file name, <code>{name}</code> your name."
+  },
+  "watermarkTitle": {
+    "message": "Watermark"
+  },
+  "watermarkText": {
+    "message": "Text"
+  },
+  "watermarkDefault": {
+    "message": "CONFIDENTIAL"
+  },
+  "watermarkDiagonal": {
+    "message": "Diagonal"
+  },
+  "menuRemoveHeaderFooter": {
+    "message": "Remove header/footer/page numbers"
+  },
+  "menuRemoveWatermark": {
+    "message": "Remove watermark"
+  },
+  "removed": {
+    "message": "Removed"
+  },
+  "nothingToRemove": {
+    "message": "Nothing to remove"
   }
 }

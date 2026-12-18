@@ -46,6 +46,43 @@
         <button id="toolCheck" class="tb tool" data-tool="check" data-i18n-title="toolCheckTitle">✔<span data-i18n="toolCheck">Check</span></button>
         <button id="toolSign" class="tb" data-i18n-title="toolSignTitle">✍️<span data-i18n="toolSign">Sign</span></button>
         <button id="toolStamp" class="tb" data-i18n-title="toolStampTitle">📌<span data-i18n="toolStamp">Stamp</span></button>
+        <div class="dropdown">
+          <button id="ddEdit" class="tb" data-i18n-title="editTitle" aria-haspopup="true">✏️<span data-i18n="edit">Edit</span> ▾</button>
+          <div class="dropdown-menu" role="menu">
+            <button class="tool" data-tool="whiteout"><i>⬜</i><span data-i18n="toolWhiteout">Whiteout &amp; type over</span><kbd>W</kbd></button>
+            <button class="tool" data-tool="blackout"><i>⬛</i><span data-i18n="toolBlackout">Black out</span><kbd>B</kbd></button>
+            <hr />
+            <button class="tool" data-tool="rect"><i>▭</i><span data-i18n="toolRect">Rectangle</span><kbd>R</kbd></button>
+            <button class="tool" data-tool="ellipse"><i>◯</i><span data-i18n="toolEllipse">Ellipse</span><kbd>E</kbd></button>
+            <button class="tool" data-tool="line"><i>╱</i><span data-i18n="toolLine">Line</span><kbd>L</kbd></button>
+            <button class="tool" data-tool="arrow"><i>➚</i><span data-i18n="toolArrow">Arrow</span><kbd>A</kbd></button>
+            <button class="tool" data-tool="ink"><i>✎</i><span data-i18n="toolInk">Pen (freehand)</span><kbd>P</kbd></button>
+            <hr />
+            <button id="toolImage"><i>🖼️</i><span data-i18n="toolImage">Insert image…</span><kbd>I</kbd></button>
+          </div>
+        </div>
+        <div class="dropdown">
+          <button id="ddMarkup" class="tb" data-i18n-title="markupTitle" aria-haspopup="true">🖍️<span data-i18n="markup">Markup</span> ▾</button>
+          <div class="dropdown-menu" role="menu">
+            <button class="tool" data-tool="highlight"><i style="background:#ffeb3b;color:#333">ab</i><span data-i18n="toolHighlight">Highlight</span><kbd>H</kbd></button>
+            <button class="tool" data-tool="underline"><i style="text-decoration:underline">ab</i><span data-i18n="toolUnderline">Underline</span><kbd>U</kbd></button>
+            <button class="tool" data-tool="strikeout"><i style="text-decoration:line-through">ab</i><span data-i18n="toolStrikeout">Strikethrough</span><kbd>S</kbd></button>
+            <hr />
+            <button class="tool" data-tool="note"><i>💬</i><span data-i18n="toolNote">Sticky note</span><kbd>N</kbd></button>
+          </div>
+        </div>
+        <div class="dropdown">
+          <button id="ddDocument" class="tb" data-i18n-title="documentTitle" aria-haspopup="true">📄<span data-i18n="document">Document</span> ▾</button>
+          <div class="dropdown-menu" role="menu">
+            <button id="btnPages"><i>▦</i><span data-i18n="pagesPanel">Organise pages…</span></button>
+            <button class="tool" data-tool="crop"><i>⌗</i><span data-i18n="toolCrop">Crop page</span></button>
+            <hr />
+            <button id="btnHeaderFooter"><i>≡</i><span data-i18n="headerFooter">Header, footer &amp; page numbers…</span></button>
+            <button id="btnWatermark"><i>◈</i><span data-i18n="watermark">Watermark…</span></button>
+          </div>
+        </div>
+        <button id="btnUndo" class="tb icon" data-i18n-title="undo" disabled>↶</button>
+        <button id="btnRedo" class="tb icon" data-i18n-title="redo" disabled>↷</button>
       </div>
       <div class="toolbar-sep"></div>
       <div class="toolbar-group">
@@ -60,6 +97,33 @@
       </div>
     </header>
 
+    <div id="toolOptions" class="toolOptions hidden">
+      <span id="toolOptionsLabel" class="toolOptions-label"></span>
+      <label class="opt opt-color"><span data-i18n="optColor">Colour</span>
+        <span class="color-row" id="optColors"></span>
+        <input type="color" id="optColorCustom" data-i18n-title="stampCustomColour" />
+      </label>
+      <label class="opt opt-fill"><span data-i18n="optFill">Fill</span>
+        <select id="optFill">
+          <option value="" data-i18n="fillNone">None</option>
+          <option value="#ffffff" data-i18n="fillWhite">White</option>
+          <option value="#000000" data-i18n="fillBlack">Black</option>
+          <option value="#ffeb3b" data-i18n="fillYellow">Yellow</option>
+          <option value="same" data-i18n="fillSame">Same as colour</option>
+        </select>
+      </label>
+      <label class="opt opt-stroke"><span data-i18n="optStroke">Thickness</span>
+        <input type="range" id="optStroke" min="0" max="12" step="0.5" value="2" /><output id="optStrokeOut">2</output>
+      </label>
+      <label class="opt opt-opacity"><span data-i18n="optOpacity">Opacity</span>
+        <input type="range" id="optOpacity" min="10" max="100" step="5" value="100" /><output id="optOpacityOut">100%</output>
+      </label>
+      <label class="opt opt-font"><span data-i18n="optFontSize">Size</span>
+        <input type="number" id="optFontSize" min="6" max="96" value="12" />
+      </label>
+      <span id="toolOptionsHint" class="toolOptions-hint muted"></span>
+    </div>
+
     <div id="findbar" class="findbar hidden">
       <input id="findInput" type="search" data-i18n-placeholder="findPlaceholder" />
       <button id="findPrev" class="tb icon" data-i18n-title="findPrev">▲</button>
@@ -73,11 +137,14 @@
       <button data-action="open-native" data-i18n="menuOpenNative">Open in browser's PDF viewer</button>
       <button data-action="options" data-i18n="menuSettings">Settings…</button>
       <button data-action="clear-overlays" data-i18n="menuClearOverlays">Remove all added items</button>
+      <button data-action="remove-header-footer" data-i18n="menuRemoveHeaderFooter">Remove header/footer/page numbers</button>
+      <button data-action="remove-watermark" data-i18n="menuRemoveWatermark">Remove watermark</button>
       <hr />
       <button data-action="about" data-i18n="menuAbout">About PDF Studio</button>
     </div>
 
     <main id="main">
+      <aside id="pagesPanel" class="pages-panel hidden"></aside>
       <div id="viewerContainer" tabindex="0">
         <div id="viewer" class="pdfViewer"></div>
       </div>
@@ -99,6 +166,7 @@
     <input id="fileInput" type="file" accept="application/pdf,.pdf" hidden />
     <input id="mergeInput" type="file" accept="application/pdf,.pdf" multiple hidden />
     <input id="imageInput" type="file" accept="image/*" hidden />
+    <input id="insertPdfInput" type="file" accept="application/pdf,.pdf" multiple hidden />
     <script type="module" src="/src/viewer/main.ts"></script>
   </body>
 </html>

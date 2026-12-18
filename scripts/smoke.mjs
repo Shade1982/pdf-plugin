@@ -142,7 +142,7 @@ check((await page.locator('.overlay.image').count()) === 2, 'signature placed');
 
 // 7. Save → flattened download with form value + overlays.
 const [download] = await Promise.all([page.waitForEvent('download'), page.click('#btnSave')]);
-check(download.suggestedFilename() === 'test-signed.pdf', `download named ${download.suggestedFilename()}`);
+check(download.suggestedFilename() === 'test-edited.pdf', `download named ${download.suggestedFilename()}`);
 const savedPath = resolve(outDir, 'saved.pdf');
 await download.saveAs(savedPath);
 const saved = await PDFDocument.load(await (await import('node:fs/promises')).readFile(savedPath));
@@ -152,6 +152,76 @@ const xo1 = saved.getPage(0).node.Resources()?.lookup(saved.context.obj('XObject
 check(String(xo1).includes('Image'), 'signature image embedded on page 1');
 const xo2 = saved.getPage(1).node.Resources()?.lookup(saved.context.obj('XObject'));
 check(String(xo2).includes('Image'), 'stamp image embedded on page 2');
+
+// 7b. Editing tools: whiteout + type over, shapes, undo, highlight, note, page ops.
+const ePage = await context.newPage();
+ePage.on('pageerror', (e) => errors.push(`[pageerror] ${e.message}`));
+ePage.on('console', (m) => m.type() === 'error' && errors.push(`[console] ${m.text()}`));
+await ePage.goto(`${base}/test.pdf`, { waitUntil: 'commit' });
+await ePage.waitForURL((u) => u.href.startsWith(`chrome-extension://${extId}/viewer.html`), { waitUntil: 'commit', timeout: 10_000 });
+await ePage.waitForSelector('.pdfViewer .page[data-loaded="true"] canvas', { timeout: 20_000 });
+await ePage.selectOption('#zoomSelect', '1');
+await ePage.waitForTimeout(500);
+const eBox = await ePage.locator('.pdfViewer .page[data-page-number="1"]').boundingBox();
+const ek = eBox.width / 612;
+const eDrag = async (x1, y1, x2, y2) => {
+  await ePage.mouse.move(eBox.x + x1 * ek, eBox.y + y1 * ek);
+  await ePage.mouse.down();
+  await ePage.mouse.move(eBox.x + x2 * ek, eBox.y + y2 * ek, { steps: 6 });
+  await ePage.mouse.up();
+  await ePage.waitForTimeout(150);
+};
+await ePage.keyboard.press('w');
+await eDrag(48, 60, 300, 85);
+await ePage.waitForSelector('.overlay.text textarea');
+await ePage.keyboard.type('Replaced');
+check((await ePage.locator('.overlay.rect').count()) === 1 && (await ePage.inputValue('.overlay.text textarea')) === 'Replaced', 'whiteout covers text and opens a text box');
+await ePage.keyboard.press('Escape');
+check(await ePage.evaluate(() => document.activeElement?.tagName !== 'TEXTAREA'), 'Escape leaves the text editor');
+await ePage.keyboard.press('r');
+await eDrag(100, 250, 300, 350);
+await ePage.keyboard.press('a');
+await eDrag(320, 250, 500, 350);
+check((await ePage.locator('.overlay.rect').count()) === 2 && (await ePage.locator('.overlay.arrow').count()) === 1, 'rectangle and arrow drawn');
+await ePage.keyboard.press('Escape');
+await ePage.click('#btnUndo');
+check((await ePage.locator('.overlay.arrow').count()) === 0, 'undo removes the arrow');
+await ePage.click('#btnRedo');
+check((await ePage.locator('.overlay.arrow').count()) === 1, 'redo restores it');
+await ePage.keyboard.press('h');
+const span = await ePage.locator('.page[data-page-number="1"] .textLayer span').filter({ hasText: 'smoke' }).first().boundingBox();
+await ePage.mouse.move(span.x + 2, span.y + span.height / 2);
+await ePage.mouse.down();
+await ePage.mouse.move(span.x + span.width - 2, span.y + span.height / 2, { steps: 5 });
+await ePage.mouse.up();
+await ePage.waitForTimeout(400);
+check((await ePage.locator('.overlay.highlight').count()) === 1, 'selecting text with the highlighter creates a highlight');
+await ePage.keyboard.press('Escape');
+await ePage.keyboard.press('n');
+await ePage.mouse.click(eBox.x + 500 * ek, eBox.y + 420 * ek);
+await ePage.waitForSelector('.notePopup textarea');
+await ePage.keyboard.type('Please review');
+await ePage.click('.notePopup .tb');
+check((await ePage.locator('.overlay.note').count()) === 1, 'sticky note added');
+await ePage.click('#ddDocument');
+await ePage.click('#btnPages');
+await ePage.waitForSelector('#pagesPanel .thumb[data-page="2"] canvas');
+await ePage.waitForTimeout(600);
+await ePage.hover('#pagesPanel .thumb[data-page="2"]');
+await ePage.click('#pagesPanel .thumb[data-page="2"] .thumb-actions button:last-child');
+await ePage.waitForFunction(() => document.querySelector('#pageCount')?.textContent === '1', null, { timeout: 15_000 });
+await ePage.waitForTimeout(500);
+check((await ePage.locator('.overlay').count()) >= 5, 'overlays survive deleting a page');
+const [eDownload] = await Promise.all([ePage.waitForEvent('download'), ePage.click('#btnSave')]);
+const ePath = resolve(outDir, 'edited.pdf');
+await eDownload.saveAs(ePath);
+const eDoc = await PDFDocument.load(await (await import('node:fs/promises')).readFile(ePath));
+check(eDoc.getPageCount() === 1, 'edited PDF has 1 page after deletion');
+const { PDFName: PN } = await import('pdf-lib');
+const eSubtypes = (eDoc.getPage(0).node.Annots()?.asArray() ?? []).map((r) => String(eDoc.context.lookup(r).get(PN.of('Subtype'))));
+check(eSubtypes.includes('/Highlight') && eSubtypes.includes('/Text'), `highlight and note saved as PDF annotations (${eSubtypes.join(', ')})`);
+await ePage.screenshot({ path: resolve(outDir, 'viewer-editing.png') });
+await ePage.close();
 
 // 8. Find bar.
 await page.click('#btnFind');
