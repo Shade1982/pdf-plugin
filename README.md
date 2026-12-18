@@ -1,5 +1,9 @@
 # PDF Studio – PDF extension for Microsoft Edge (and Chrome)
 
+[![Get it from Microsoft Edge Add-ons](https://img.shields.io/badge/Microsoft%20Edge-Get%20the%20add--on-0078D4?logo=microsoftedge&logoColor=white)](https://microsoftedge.microsoft.com/addons/detail/bkcolhnhlpjkpkbjdkeinjhcbcafkmpn)
+[![Build](https://github.com/Shade1982/pdf-plugin/actions/workflows/build.yml/badge.svg)](https://github.com/Shade1982/pdf-plugin/actions/workflows/build.yml)
+[![Latest release](https://img.shields.io/github/v/release/Shade1982/pdf-plugin?label=release)](https://github.com/Shade1982/pdf-plugin/releases/latest)
+
 A Manifest V3 browser extension that opens PDFs in its own viewer and adds the
 tools the official Adobe extension lacks in the browser – most notably
 **dynamic approval / rejection stamps** with your name, date and time.
@@ -22,7 +26,11 @@ browser – nothing is uploaded unless you configure an external AI endpoint.
 
 ## Install
 
-### Option A – download a build
+### Option A – Microsoft Edge Add-ons store (recommended)
+
+**[Install PDF Studio from the Edge Add-ons store](https://microsoftedge.microsoft.com/addons/detail/bkcolhnhlpjkpkbjdkeinjhcbcafkmpn)** – one click, automatic updates, no developer mode. Store ID `0RDCK9SX7HQC`.
+
+### Option B – download a build
 
 Every push to `main` is built by GitHub Actions and published on the
 [Releases](../../releases) page:
@@ -31,7 +39,7 @@ Every push to `main` is built by GitHub Actions and published on the
 * **"Latest build (main)"** pre-release (`pdf-plugin-latest.zip`) – overwritten on every push, for trying the newest changes.
 Unzip it somewhere permanent, then continue with "Load it into Edge" below.
 
-### Option B – build it yourself
+### Option C – build it yourself
 
 ```bash
 npm install
@@ -47,7 +55,7 @@ npm run build        # type-checks, bundles to ./dist and copies pdf.js assets
 
 Chrome works the same way via `chrome://extensions`.
 
-Publishing to the Edge Add-ons store: see [store/SUBMISSION.md](store/SUBMISSION.md); privacy policy in [PRIVACY.md](PRIVACY.md).
+Publishing: pushing a `v*` tag builds the package, creates the GitHub release **and submits the new version to the Edge Add-ons store** automatically (see [store/SUBMISSION.md](store/SUBMISSION.md)). Privacy policy: [PRIVACY.md](PRIVACY.md).
 
 To produce a zip locally: `npm run zip`. To publish a release, bump `version` in
 `public/manifest.json`, commit, and push a matching tag (`git tag v1.0.1 && git push --tags`);

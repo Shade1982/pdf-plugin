@@ -1,5 +1,7 @@
 # Submitting to the Microsoft Edge Add-ons store
 
+Published listing: https://microsoftedge.microsoft.com/addons/detail/bkcolhnhlpjkpkbjdkeinjhcbcafkmpn (Store ID `0RDCK9SX7HQC`).
+
 Everything needed is in this folder; the package is produced by the release workflow.
 
 ## One-time setup
