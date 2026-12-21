@@ -10,7 +10,7 @@ Open, bewerk en onderteken PDF's; GOEDGEKEURD/AFGEKEURD-stempels met naam en dat
 PDF Studio opent PDF-bestanden rechtstreeks in je browser en voegt de functies toe waar je normaal een desktopprogramma voor nodig hebt – inclusief dynamische goedkeuringsstempels.
 
 OPENEN & LEZEN
-• PDF-links en -downloads openen automatisch in PDF Studio (uit te schakelen).
+• PDF-links openen automatisch in PDF Studio; PDF's die een website als download aanbiedt worden gewoon gedownload (per site in te stellen of volledig uit te schakelen).
 • Open lokale bestanden, sleep bestanden naar het venster, zoom, draai, selecteer tekst en zoek in het hele document.
 • Met wachtwoord beveiligde PDF's worden ondersteund.
 

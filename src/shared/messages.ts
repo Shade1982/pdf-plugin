@@ -1,7 +1,6 @@
 export type BackgroundMessage =
   | { type: 'open-viewer'; url?: string; docId?: string }
   | { type: 'bypass-once'; url: string }
-  | { type: 'set-intercept'; enabled: boolean }
   | { type: 'ping' };
 
 export type BackgroundResponse = { ok: true } | { ok: false; error: string };

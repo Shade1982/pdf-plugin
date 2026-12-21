@@ -584,8 +584,8 @@
   "popupViewer": {
     "message": "Lege viewer openen"
   },
-  "popupIntercept": {
-    "message": "PDF-links openen in PDF Studio"
+  "popupPdfMode": {
+    "message": "PDF's op websites"
   },
   "ctxOpenLink": {
     "message": "Link openen in PDF Studio"
@@ -638,8 +638,65 @@
   "optZoomAuto": {
     "message": "Automatisch"
   },
-  "optIntercept": {
-    "message": "PDF-links en PDF-downloads openen in PDF Studio"
+  "optPdfHandling": {
+    "message": "PDF-afhandeling"
+  },
+  "optPdfHandlingHelp": {
+    "message": "Kies wat er gebeurt als een website een PDF aanbiedt. Een PDF openen via het werkbalkmenu of het rechtermuisknopmenu gebruikt altijd PDF Studio."
+  },
+  "pdfModeSmart": {
+    "message": "Slim (aanbevolen)"
+  },
+  "pdfModeSmartHelp": {
+    "message": "PDF's die bedoeld zijn om te bekijken openen in PDF Studio. PDF's die een website als download markeert (Content-Disposition: attachment) worden door de browser gedownload, zoals de site bedoelt."
+  },
+  "pdfModeAlways": {
+    "message": "Altijd openen in PDF Studio"
+  },
+  "pdfModeAlwaysHelp": {
+    "message": "Elke PDF opent in PDF Studio, ook als de website deze wil laten downloaden. Dit kan sites breken die afschriften of rapporten als download aanmaken."
+  },
+  "pdfModeDownload": {
+    "message": "Browser laat PDF's afhandelen"
+  },
+  "pdfModeDownloadHelp": {
+    "message": "PDF Studio onderschept nooit PDF's. Gebruik de werkbalkknop of het rechtermuisknopmenu om een PDF in PDF Studio te openen."
+  },
+  "optInterceptFrames": {
+    "message": "Ook PDF's die in webpagina's zijn ingesloten (frames) openen in PDF Studio"
+  },
+  "optInterceptFramesHelp": {
+    "message": "Uit (aanbevolen): ingesloten PDF's gebruiken de viewer van de browser en webapps die via verborgen frames afdrukken of PDF's doorgeven blijven werken. Aan: ingesloten PDF's openen in PDF Studio."
+  },
+  "optExclusions": {
+    "message": "Uitgesloten websites"
+  },
+  "optExclusionsHelp": {
+    "message": "PDF's van deze websites worden nooit onderschept. Voer een hostnaam in zoals voorbeeld.nl; vink “Inclusief subdomeinen” aan om ook mail.voorbeeld.nl en dergelijke uit te sluiten."
+  },
+  "optExclusionPlaceholder": {
+    "message": "bijv. voorbeeld.nl of *.voorbeeld.nl"
+  },
+  "optExclusionSubdomains": {
+    "message": "Inclusief subdomeinen"
+  },
+  "optExclusionAdd": {
+    "message": "Toevoegen"
+  },
+  "optExclusionInvalid": {
+    "message": "Voer een geldige hostnaam in, bijv. voorbeeld.nl"
+  },
+  "optExclusionExists": {
+    "message": "$1 staat al in de lijst"
+  },
+  "optExclusionExactHost": {
+    "message": "exacte host"
+  },
+  "optExclusionWithSubdomains": {
+    "message": "incl. subdomeinen"
+  },
+  "optNoExclusions": {
+    "message": "Geen uitgesloten websites."
   },
   "optInterceptHelp": {
     "message": "Voor lokale bestanden (<code>file://</code>) moet ook <em>Toegang tot bestands-URL's toestaan</em> zijn ingeschakeld op de detailpagina van de extensie."

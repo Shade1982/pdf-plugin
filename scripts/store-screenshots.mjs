@@ -86,7 +86,7 @@ await new Promise((r) => setTimeout(r, 500));
 // Seed settings so stamps show a name.
 const opt = await context.newPage();
 await opt.goto(`chrome-extension://${extId}/options.html`);
-const baseSettings = { userName: 'Ada Lovelace', dateFormat: 'locale', includeTime: true, interceptPdfs: true, aiProvider: 'auto', aiEndpoint: 'https://api.openai.com/v1', aiApiKey: '', aiModel: 'gpt-4o-mini', defaultZoom: 'auto' };
+const baseSettings = { userName: 'Ada Lovelace', dateFormat: 'locale', includeTime: true, pdfMode: 'smart', excludedSites: [], aiProvider: 'auto', aiEndpoint: 'https://api.openai.com/v1', aiApiKey: '', aiModel: 'gpt-4o-mini', defaultZoom: 'auto' };
 await opt.evaluate((settings) => chrome.storage.local.set({ settings }), { ...baseSettings, language: 'en' });
 
 const page = await context.newPage();

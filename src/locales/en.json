@@ -584,8 +584,8 @@
   "popupViewer": {
     "message": "Open empty viewer"
   },
-  "popupIntercept": {
-    "message": "Open PDF links in PDF Studio"
+  "popupPdfMode": {
+    "message": "PDFs on websites"
   },
   "ctxOpenLink": {
     "message": "Open link in PDF Studio"
@@ -638,8 +638,65 @@
   "optZoomAuto": {
     "message": "Automatic"
   },
-  "optIntercept": {
-    "message": "Open PDF links and PDF downloads in PDF Studio"
+  "optPdfHandling": {
+    "message": "PDF handling"
+  },
+  "optPdfHandlingHelp": {
+    "message": "Choose what happens when a website serves a PDF. Opening a PDF from the toolbar menu or the right-click menu always uses PDF Studio."
+  },
+  "pdfModeSmart": {
+    "message": "Smart (recommended)"
+  },
+  "pdfModeSmartHelp": {
+    "message": "PDFs meant to be viewed open in PDF Studio. PDFs a website marks as a download (Content-Disposition: attachment) are downloaded by the browser, as the site intended."
+  },
+  "pdfModeAlways": {
+    "message": "Always open in PDF Studio"
+  },
+  "pdfModeAlwaysHelp": {
+    "message": "Every PDF opens in PDF Studio, even when the website wants it downloaded. This can break sites that generate statements or reports as downloads."
+  },
+  "pdfModeDownload": {
+    "message": "Let the browser handle PDFs"
+  },
+  "pdfModeDownloadHelp": {
+    "message": "PDF Studio never intercepts PDFs. Use the toolbar button or the right-click menu to open a PDF in PDF Studio."
+  },
+  "optInterceptFrames": {
+    "message": "Also open PDFs embedded in web pages (frames) in PDF Studio"
+  },
+  "optInterceptFramesHelp": {
+    "message": "Off (recommended): embedded PDFs use the browser's viewer, and web apps that print or hand off PDFs through hidden frames keep working. On: embedded PDFs open in PDF Studio."
+  },
+  "optExclusions": {
+    "message": "Excluded websites"
+  },
+  "optExclusionsHelp": {
+    "message": "PDFs from these websites are never intercepted. Enter a host name such as example.com; tick “Include subdomains” to also cover mail.example.com and the like."
+  },
+  "optExclusionPlaceholder": {
+    "message": "e.g. example.com or *.example.com"
+  },
+  "optExclusionSubdomains": {
+    "message": "Include subdomains"
+  },
+  "optExclusionAdd": {
+    "message": "Add"
+  },
+  "optExclusionInvalid": {
+    "message": "Enter a valid host name, e.g. example.com"
+  },
+  "optExclusionExists": {
+    "message": "$1 is already in the list"
+  },
+  "optExclusionExactHost": {
+    "message": "exact host"
+  },
+  "optExclusionWithSubdomains": {
+    "message": "incl. subdomains"
+  },
+  "optNoExclusions": {
+    "message": "No excluded websites."
   },
   "optInterceptHelp": {
     "message": "Local files (<code>file://</code>) also need <em>Allow access to file URLs</em> enabled on the extension's details page."

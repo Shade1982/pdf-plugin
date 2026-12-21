@@ -45,7 +45,7 @@ export default defineConfig({
   build: {
     outDir: 'dist',
     emptyOutDir: true,
-    target: 'chrome120',
+    target: 'chrome128',
     sourcemap: false,
     minify: false,
     rolldownOptions: {

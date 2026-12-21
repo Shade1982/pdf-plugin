@@ -1,3 +1,5 @@
+import type { PdfHandlingMode, SiteExclusion } from './pdf-handling';
+
 export type AiProviderPreference = 'auto' | 'builtin' | 'custom';
 
 export type DateFormat = 'locale' | 'iso' | 'us' | 'eu';
@@ -9,7 +11,12 @@ export interface Settings {
   userName: string;
   dateFormat: DateFormat;
   includeTime: boolean;
-  interceptPdfs: boolean;
+  /** How PDFs encountered while browsing are handled; see pdf-handling.ts. */
+  pdfMode: PdfHandlingMode;
+  /** Sites whose PDFs are never intercepted. */
+  excludedSites: SiteExclusion[];
+  /** Smart mode: also open PDFs embedded in frames in the viewer (default: browser handles them). */
+  interceptFrames: boolean;
   aiProvider: AiProviderPreference;
   aiEndpoint: string;
   aiApiKey: string;
@@ -22,7 +29,9 @@ export const DEFAULT_SETTINGS: Settings = {
   userName: '',
   dateFormat: 'locale',
   includeTime: true,
-  interceptPdfs: true,
+  pdfMode: 'smart',
+  excludedSites: [],
+  interceptFrames: false,
   aiProvider: 'auto',
   aiEndpoint: 'https://api.openai.com/v1',
   aiApiKey: '',

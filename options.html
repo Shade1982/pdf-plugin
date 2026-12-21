@@ -59,8 +59,48 @@
             </select>
           </div>
         </div>
-        <label class="row"><input id="interceptPdfs" type="checkbox" /> <span data-i18n="optIntercept">Open PDF links and PDF downloads in PDF Studio</span></label>
+      </section>
+
+      <section class="card">
+        <h2 data-i18n="optPdfHandling">PDF handling</h2>
+        <p class="muted" data-i18n="optPdfHandlingHelp"></p>
+        <div class="mode-list" role="radiogroup">
+          <label class="mode">
+            <input type="radio" name="pdfMode" value="smart" />
+            <span class="mode-text">
+              <strong data-i18n="pdfModeSmart">Smart (recommended)</strong>
+              <span class="help" data-i18n="pdfModeSmartHelp"></span>
+            </span>
+          </label>
+          <label class="mode">
+            <input type="radio" name="pdfMode" value="always" />
+            <span class="mode-text">
+              <strong data-i18n="pdfModeAlways">Always open in PDF Studio</strong>
+              <span class="help" data-i18n="pdfModeAlwaysHelp"></span>
+            </span>
+          </label>
+          <label class="mode">
+            <input type="radio" name="pdfMode" value="download" />
+            <span class="mode-text">
+              <strong data-i18n="pdfModeDownload">Let the browser handle PDFs</strong>
+              <span class="help" data-i18n="pdfModeDownloadHelp"></span>
+            </span>
+          </label>
+        </div>
+        <label id="interceptFramesRow" class="row" style="margin-top: 10px"><input id="interceptFrames" type="checkbox" /> <span data-i18n="optInterceptFrames">Also open PDFs embedded in web pages (frames) in PDF Studio</span></label>
+        <p id="interceptFramesHelp" class="help muted" data-i18n="optInterceptFramesHelp"></p>
         <p class="help muted" data-i18n-html="optInterceptHelp"></p>
+
+        <h3 data-i18n="optExclusions">Excluded websites</h3>
+        <p class="muted" data-i18n="optExclusionsHelp"></p>
+        <form id="exclusionForm" class="row exclusion-form">
+          <input id="exclusionHost" type="text" autocomplete="off" spellcheck="false" data-i18n-placeholder="optExclusionPlaceholder" />
+          <label class="row"><input id="exclusionSubdomains" type="checkbox" /> <span data-i18n="optExclusionSubdomains">Include subdomains</span></label>
+          <button type="submit" class="primary" data-i18n="optExclusionAdd">Add</button>
+        </form>
+        <span id="exclusionError" class="help error hidden"></span>
+        <ul id="exclusionList" class="exclusion-list"></ul>
+        <p id="noExclusions" class="muted hidden" data-i18n="optNoExclusions"></p>
       </section>
 
       <section class="card">

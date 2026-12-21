@@ -57,7 +57,7 @@ npm run build        # type-checks, bundles to ./dist and copies pdf.js assets
 3. (Optional) On the extension's *Details* page enable **Allow access to file URLs**
    so local `file:///…pdf` files open in PDF Studio.
 
-Chrome works the same way via `chrome://extensions`.
+Chrome works the same way via `chrome://extensions`. Edge/Chrome 128 or newer is required.
 
 Publishing: pushing a `v*` tag builds the package, creates the GitHub release **and submits the new version to the Edge Add-ons store** automatically (see [store/SUBMISSION.md](store/SUBMISSION.md)). Privacy policy: [PRIVACY.md](PRIVACY.md).
 
@@ -90,6 +90,14 @@ the workflow verifies the tag against the manifest and attaches the zip to a Git
   `P` pen, `H` highlight, `U` underline, `S` strikethrough, `N` note, `I` image.
   `Esc` leaves the current tool. `Alt+Shift+P` opens the popup.
 * **Context menu** – right‑click a link → *Open link in PDF Studio*.
+* **PDF handling** (popup or **Settings → PDF handling**) – *Smart* opens PDFs
+  meant for viewing in PDF Studio and lets the browser download PDFs a site
+  marks as an attachment (bank statements, generated reports …). *Always open in
+  PDF Studio* overrides such downloads; *Let the browser handle PDFs* turns
+  interception off. In Smart mode PDFs embedded in web pages (iframes) use the
+  browser's viewer unless *Also open PDFs embedded in web pages* is ticked.
+  **Excluded websites** lists hosts (optionally with subdomains) whose PDFs are
+  never intercepted.
 * **Language** – *Automatic* uses the browser UI language (which follows the OS
   by default); override it under **Settings → Language**. Custom stamps keep the
   text you typed; built‑in stamps are translated.
@@ -104,7 +112,7 @@ the workflow verifies the tag against the manifest and attaches the zip to a Git
 npm run dev          # rebuild on change (reload the extension in edge://extensions)
 npm test             # unit tests (geometry, flattening, merge, stamps, parsing)
 npm run typecheck
-npm run smoke        # builds, then drives the real extension in headless Chromium
+npm run smoke        # builds, then drives the real extension in headless Chromium (incl. Content-Disposition/mode/exclusion scenarios)
 npm run icons        # regenerate PNG icons (and the 300px store logo) from the inline SVG
 npm run screenshots  # regenerate store screenshots from the built extension
 ```
@@ -113,11 +121,11 @@ Project layout:
 
 ```
 public/manifest.json         MV3 manifest
-src/background/              service worker: PDF interception (DNR + content-type fallback), context menu
+src/background/              service worker: applies PDF interception rules, context menu, file:// handling
 src/viewer/                  the viewer app (pdf.js), overlays, tools, dialogs, panels, print
 src/options/, src/popup/     settings page and toolbar popup
 src/pdf/                     pdf-lib operations: coordinate mapping, flattening, merging, text extraction
-src/shared/                  types, storage, stamp/signature rendering, DOM helpers
+src/shared/                  types, storage, PDF handling rules (pdf-handling.ts), stamp/signature rendering, DOM helpers
 src/ai/                      AI providers (browser built-in, OpenAI-compatible)
 src/locales/<lang>.json      UI strings; copied to dist/_locales/<lang>/messages.json at build time
 scripts/                     icon generator, Playwright smoke test, store screenshot generator
@@ -128,13 +136,51 @@ tests/                       vitest unit tests
 
 ### How PDFs are intercepted
 
-A `declarativeNetRequest` dynamic rule redirects main‑frame requests for
-`http(s)://…*.pdf` to `viewer.html?file=<url>`. Because MV3 cannot block based
-on response headers, PDFs served without a `.pdf` extension are detected via
-`webRequest.onHeadersReceived` (`Content-Type: application/pdf`, not
-`attachment`) and the tab is re‑navigated to the viewer. `file://` PDFs are
-handled through `webNavigation`. The toggle in the popup/settings disables all
-of this; "Open in browser's PDF viewer" adds a one‑time allow rule.
+Interception is fully declarative (`declarativeNetRequest`, dynamic rules built
+in [`src/shared/pdf-handling.ts`](src/shared/pdf-handling.ts) from the settings);
+the service worker only rebuilds the rule set when settings change.
+
+* **Smart** (default) – one redirect rule with a `responseHeaders` condition
+  (Chrome/Edge 128+). The browser evaluates it *after* the server has answered,
+  so the decision is based on the real headers of the original request:
+  `Content-Type: application/pdf` (or `x-pdf`) **and not**
+  `Content-Disposition: attachment…` → `viewer.html?file=<url>`. Attachments,
+  non‑PDF responses, non‑GET navigations and anything on an excluded host are
+  left to the browser. `Content-Disposition` wins over `Content-Type`; header
+  names and values are matched case‑insensitively; the URL (with or without
+  `.pdf`) plays no role. Only top‑level navigations are redirected unless
+  *Also open PDFs embedded in web pages* is enabled: a frame may be invisible
+  (web apps print or hand off PDFs through hidden iframes, and
+  `iframe.contentWindow.print()` breaks once the frame is cross‑origin), and
+  the browser's own viewer handles visible embeds fine.
+* **Always open in PDF Studio** – the historic URL rule (`http(s)://…*.pdf`,
+  evaluated before the request is sent) plus a header rule without the
+  attachment exclusion. Every PDF opens in the viewer, even when a site wants it
+  downloaded.
+* **Let the browser handle PDFs** – no rules.
+
+Excluded websites become higher‑priority `allow` rules anchored on the request
+host (`^https?://host(:port)?/…`, optionally `([^/]*\.)?host` for subdomains),
+so they match the original PDF URL and never the viewer URL that merely embeds
+it. `file://` PDFs have no headers and are handled through `webNavigation`
+unless interception is off. "Open in browser's PDF viewer" adds a one‑time
+session `allow` rule.
+
+Trade‑offs and cases that cannot be classified reliably:
+
+* Respecting `Content-Disposition` requires asking the server first. In Smart
+  mode an inline PDF therefore costs one aborted navigation (headers only, body
+  discarded) plus the viewer's own fetch. Attachments are requested exactly
+  once. Single‑use download links that only work for the first request may fail
+  in the viewer; add the site to the exclusions or use the browser's viewer.
+* Responses to **POST** forms are never redirected (the viewer can only GET);
+  the browser's own viewer shows them.
+* `application/octet-stream` (or any other non‑PDF type) is never intercepted
+  even if the URL ends in `.pdf` – the browser downloads it, as the server
+  implied.
+* `<a download>`, `fetch()`/XHR and `blob:` URLs are not navigations and are
+  never intercepted; a page that fetches a PDF itself stays in control.
+* Smart/Always modes need Edge/Chrome 128 or newer (`minimum_chrome_version`).
 
 ### Localisation
 

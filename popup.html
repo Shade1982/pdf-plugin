@@ -17,8 +17,12 @@
       <button id="viewer" class="action"><span class="ic">🪟</span><span data-i18n="popupViewer">Open empty viewer</span></button>
     </div>
     <label class="toggle">
-      <input id="intercept" type="checkbox" />
-      <span data-i18n="popupIntercept">Open PDF links in PDF Studio</span>
+      <span data-i18n="popupPdfMode">PDFs on websites</span>
+      <select id="pdfMode">
+        <option value="smart" data-i18n="pdfModeSmart">Smart (recommended)</option>
+        <option value="always" data-i18n="pdfModeAlways">Always open in PDF Studio</option>
+        <option value="download" data-i18n="pdfModeDownload">Let the browser handle PDFs</option>
+      </select>
     </label>
     <footer>
       <button id="options" class="link" data-i18n="settings">Settings</button>

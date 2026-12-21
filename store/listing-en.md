@@ -10,7 +10,7 @@ Open, edit, fill & sign PDFs; dynamic APPROVED/REJECTED stamps with name and dat
 PDF Studio opens PDF files directly in your browser and adds the tools you usually need a desktop application for – including dynamic approval stamps.
 
 OPEN & READ
-• PDF links and downloads open automatically in PDF Studio (can be switched off).
+• PDF links open automatically in PDF Studio; PDFs a website offers as a download are downloaded as usual (adjustable per site or switched off entirely).
 • Open local files, drag & drop, zoom, rotate, text selection and full-text search.
 • Password-protected PDFs are supported.
 

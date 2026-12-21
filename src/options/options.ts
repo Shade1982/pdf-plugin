@@ -1,6 +1,7 @@
 import { builtinProvider, customProvider } from '../ai/providers';
 import { $, el } from '../shared/dom';
 import { initI18n, localizeDom, t } from '../shared/i18n';
+import { isPdfHandlingMode, normalizeExclusion, sameExclusion } from '../shared/pdf-handling';
 import { getBuiltinStamps, renderStamp } from '../shared/stamps';
 import {
   getCustomStamps,
@@ -49,6 +50,75 @@ function bindCheck(id: string, key: keyof Settings) {
     void renderStamps();
   });
 }
+
+// ---------- PDF handling ----------
+
+function updateFramesVisibility() {
+  const smart = settings.pdfMode === 'smart';
+  $('interceptFramesRow').classList.toggle('hidden', !smart);
+  $('interceptFramesHelp').classList.toggle('hidden', !smart);
+}
+
+function bindPdfMode() {
+  const radios = Array.from(document.querySelectorAll<HTMLInputElement>('input[name="pdfMode"]'));
+  for (const r of radios) {
+    r.checked = r.value === settings.pdfMode;
+    r.addEventListener('change', async () => {
+      if (!r.checked || !isPdfHandlingMode(r.value)) return;
+      settings = await saveSettings({ pdfMode: r.value });
+      updateFramesVisibility();
+      toast(t('saved'));
+    });
+  }
+  bindCheck('interceptFrames', 'interceptFrames');
+  updateFramesVisibility();
+}
+
+function renderExclusions() {
+  const list = $('exclusionList');
+  list.innerHTML = '';
+  $('noExclusions').classList.toggle('hidden', settings.excludedSites.length > 0);
+  for (const x of settings.excludedSites) {
+    const rm = el('button', { class: 'danger', text: t('remove') });
+    rm.addEventListener('click', async () => {
+      settings = await saveSettings({ excludedSites: settings.excludedSites.filter((y) => !sameExclusion(x, y)) });
+      renderExclusions();
+    });
+    list.append(
+      el('li', {}, [
+        el('span', {}, [
+          el('span', { text: x.includeSubdomains ? `*.${x.host}` : x.host }),
+          el('span', { class: 'scope', text: x.includeSubdomains ? t('optExclusionWithSubdomains') : t('optExclusionExactHost') }),
+        ]),
+        rm,
+      ]),
+    );
+  }
+}
+
+$('exclusionForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const hostInput = $<HTMLInputElement>('exclusionHost');
+  const subInput = $<HTMLInputElement>('exclusionSubdomains');
+  const err = $('exclusionError');
+  const entry = normalizeExclusion(hostInput.value, subInput.checked);
+  if (!entry) {
+    err.textContent = t('optExclusionInvalid');
+    err.classList.remove('hidden');
+    return;
+  }
+  if (settings.excludedSites.some((x) => sameExclusion(x, entry))) {
+    err.textContent = t('optExclusionExists', entry.host);
+    err.classList.remove('hidden');
+    return;
+  }
+  err.classList.add('hidden');
+  settings = await saveSettings({ excludedSites: [...settings.excludedSites, entry] });
+  hostInput.value = '';
+  subInput.checked = false;
+  renderExclusions();
+  toast(t('saved'));
+});
 
 // ---------- Stamps ----------
 
@@ -172,7 +242,8 @@ void (async () => {
   bindSelect('dateFormat', 'dateFormat');
   bindCheck('includeTime', 'includeTime');
   bindSelect('defaultZoom', 'defaultZoom');
-  bindCheck('interceptPdfs', 'interceptPdfs');
+  bindPdfMode();
+  renderExclusions();
   bindSelect('aiProvider', 'aiProvider');
   bindText('aiEndpoint', 'aiEndpoint');
   bindText('aiModel', 'aiModel');

@@ -1,8 +1,9 @@
 // End-to-end smoke test: loads the built extension into Chromium, opens a PDF
-// through the viewer (via the DNR redirect), adds overlays and exports.
+// through the viewer (via the DNR redirect), adds overlays and exports, and
+// verifies PDF handling (Content-Disposition, modes, exclusions) in the real browser.
 // Run: npm run build && node scripts/smoke.mjs
 import { createServer } from 'node:http';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { PDFDocument, StandardFonts } from 'pdf-lib';
@@ -29,23 +30,70 @@ async function makeTestPdf() {
 }
 
 const pdfBytes = await makeTestPdf();
+/** Requests per path (query string stripped) – used to prove attachments are fetched exactly once. */
+const hits = {};
 const server = createServer((req, res) => {
-  if (req.url?.startsWith('/test.pdf')) {
-    res.writeHead(200, { 'Content-Type': 'application/pdf' });
+  const url = new URL(req.url ?? '/', 'http://x');
+  const path = url.pathname;
+  hits[path] = (hits[path] ?? 0) + 1;
+  const pdf = (headers = {}) => {
+    res.writeHead(200, { 'Content-Type': 'application/pdf', ...headers });
     res.end(Buffer.from(pdfBytes));
-  } else if (req.url?.startsWith('/noext')) {
-    res.writeHead(200, { 'Content-Type': 'application/pdf' });
-    res.end(Buffer.from(pdfBytes));
-  } else {
-    res.writeHead(200, { 'Content-Type': 'text/html' });
-    res.end('<a id="lnk" href="/test.pdf">pdf</a>');
+  };
+  switch (path) {
+    case '/test.pdf':
+    case '/noext':
+      return pdf();
+    // --- PDF handling scenarios ---
+    case '/inline.pdf':
+      return pdf({ 'Content-Disposition': 'inline; filename="Jaar overzicht (2026).pdf"; filename*=UTF-8\'\'Jaar%20overzicht%20%282026%29.pdf' });
+    case '/statement.pdf':
+      return pdf({ 'Content-Disposition': 'attachment; filename="statement.pdf"' });
+    case '/api/statement':
+      return pdf({ 'Content-Disposition': 'attachment; filename="statement-42.pdf"' });
+    case '/api/report':
+      if (url.searchParams.get('token') !== 'abc123') {
+        res.writeHead(403, { 'Content-Type': 'text/plain' });
+        return res.end('forbidden');
+      }
+      return pdf();
+    case '/weird-inline':
+      res.writeHead(200, { 'content-type': 'APPLICATION/PDF;charset=binary', 'content-disposition': "INLINE; FILENAME*=utf-8''%E2%82%AC%20rapport.pdf" });
+      return res.end(Buffer.from(pdfBytes));
+    case '/weird-attach':
+      res.writeHead(200, { 'Content-Type': 'application/x-pdf', 'Content-Disposition': 'Attachment' });
+      return res.end(Buffer.from(pdfBytes));
+    case '/octet.pdf':
+      res.writeHead(200, { 'Content-Type': 'application/octet-stream' });
+      return res.end(Buffer.from(pdfBytes));
+    case '/secure.pdf':
+      if (!/(^|;\s*)session=ok(;|$)/.test(req.headers.cookie ?? '')) {
+        res.writeHead(401, { 'Content-Type': 'text/html' });
+        return res.end('<h1>login required</h1>');
+      }
+      return pdf();
+    case '/post-report':
+      if (req.method !== 'POST') {
+        res.writeHead(405, { 'Content-Type': 'text/plain' });
+        return res.end('POST only');
+      }
+      return pdf({ 'Content-Disposition': 'inline; filename="report.pdf"' });
+    case '/app':
+      res.writeHead(200, { 'Content-Type': 'text/html' });
+      return res.end('<!doctype html><title>app</title><body><p>app</p></body>');
+    default:
+      res.writeHead(200, { 'Content-Type': 'text/html' });
+      res.end('<a id="lnk" href="/test.pdf">pdf</a>');
   }
 });
 await new Promise((r) => server.listen(0, '127.0.0.1', r));
 const port = server.address().port;
 const base = `http://127.0.0.1:${port}`;
 
-const context = await chromium.launchPersistentContext(resolve(outDir, 'profile'), {
+// A fresh profile per run: a persistent one would carry over the previous
+// build's service worker and rules and make results depend on history.
+const profileDir = mkdtempSync(resolve(outDir, 'profile-'));
+const context = await chromium.launchPersistentContext(profileDir, {
   channel: 'chromium',
   headless: true,
   args: [`--disable-extensions-except=${dist}`, `--load-extension=${dist}`],
@@ -229,12 +277,220 @@ await page.fill('#findInput', 'smoke');
 await page.waitForFunction(() => /1 of 1/.test(document.querySelector('#findStatus')?.textContent ?? ''), null, { timeout: 5000 });
 check(true, 'find reports matches');
 
-// 9. Content-type fallback (URL without .pdf extension) re-navigates to viewer.
-const page2 = await context.newPage();
-await page2.goto(`${base}/noext`, { waitUntil: 'commit' }).catch(() => {});
-await page2.waitForURL((u) => u.href.startsWith(`chrome-extension://${extId}/viewer.html`), { timeout: 10_000 });
-check(true, 'application/pdf responses without .pdf extension open in the viewer');
-await page2.waitForSelector('.pdfViewer .page[data-loaded="true"] canvas', { timeout: 20_000 });
+// 9. PDF handling: the decision is made by a declarativeNetRequest rule that is
+// evaluated once response headers are known, so these scenarios exercise the
+// real browser behaviour rather than a JavaScript re-implementation.
+const viewerBase = `chrome-extension://${extId}/viewer.html`;
+const isViewer = (u) => String(u).startsWith(viewerBase);
+const settle = (ms = 700) => new Promise((r) => setTimeout(r, ms));
+
+async function setSettings(patch) {
+  await sw.evaluate(async (patch) => {
+    const { settings = {} } = await chrome.storage.local.get('settings');
+    await chrome.storage.local.set({ settings: { ...settings, ...patch } });
+  }, patch);
+  // Wait until the background has re-applied the rule set.
+  const deadline = Date.now() + 5000;
+  for (;;) {
+    const [rules, cur] = await Promise.all([
+      sw.evaluate(() => chrome.declarativeNetRequest.getDynamicRules()),
+      sw.evaluate(async () => (await chrome.storage.local.get('settings')).settings ?? {}),
+    ]);
+    const ids = rules.map((r) => r.id).sort((a, b) => a - b);
+    const mode = cur.pdfMode ?? 'smart';
+    const exclusions = cur.excludedSites ?? [];
+    const expected = mode === 'download' ? [] : [...(mode === 'always' ? [1, 2] : [2]), ...exclusions.map((_, i) => 100 + i)];
+    if (JSON.stringify(ids) === JSON.stringify(expected)) return;
+    if (Date.now() > deadline) throw new Error(`rules not updated: got ${ids} expected ${expected}`);
+    await settle(100);
+  }
+}
+
+/** Navigates a fresh tab and expects the extension viewer to open the URL. */
+async function expectViewer(url, label) {
+  const p = await context.newPage();
+  p.on('pageerror', (e) => errors.push(`[pageerror] ${e.message}`));
+  await p.goto(url, { waitUntil: 'commit' }).catch(() => {});
+  await p.waitForURL(isViewer, { timeout: 10_000 });
+  check(p.url() === `${viewerBase}?file=${url}`, `${label}: opens in PDF Studio with the original URL intact`);
+  await p.waitForSelector('.pdfViewer .page[data-loaded="true"] canvas', { timeout: 20_000 });
+  return p;
+}
+
+/** Navigates a fresh tab and expects the browser (not the extension) to handle it. */
+async function expectNative(url, label, { download } = {}) {
+  const p = await context.newPage();
+  const dl = p.waitForEvent('download', { timeout: 8000 }).then((d) => d, () => null);
+  await p.goto(url, { waitUntil: 'commit' }).catch(() => {});
+  const d = download ? await dl : null;
+  await settle();
+  check(!isViewer(p.url()) && p.frames().every((f) => !isViewer(f.url())), `${label}: never redirected into PDF Studio`);
+  if (download) check(d !== null, `${label}: browser download started`);
+  return { page: p, download: d };
+}
+
+const beforeHits = (path) => hits[path] ?? 0;
+
+// 9a. Content-Disposition: inline → viewer; filename with spaces/parentheses survives.
+{
+  const p = await expectViewer(`${base}/inline.pdf`, 'Content-Disposition inline');
+  check((await p.textContent('#docTitle')).includes('Jaar overzicht (2026)'), 'inline: quoted/encoded filename parameter is honoured');
+  await p.close();
+}
+
+// 9b. Content-Disposition: attachment → downloaded by the browser exactly once, never the viewer.
+{
+  const n = beforeHits('/statement.pdf');
+  const { download, page: p } = await expectNative(`${base}/statement.pdf`, 'Content-Disposition attachment (.pdf URL)', { download: true });
+  check(download.suggestedFilename() === 'statement.pdf', 'attachment: downloaded under the server-provided filename');
+  check(hits['/statement.pdf'] - n === 1, 'attachment: requested exactly once');
+  await p.close();
+}
+
+// 9c. No Content-Disposition, no .pdf extension → viewer (existing behaviour).
+await (await expectViewer(`${base}/noext`, 'application/pdf without extension or disposition')).close();
+
+// 9d. Dynamically generated PDF behind a token, no extension → viewer; token preserved in the file URL.
+{
+  const url = `${base}/api/report?token=abc123&format=pdf`;
+  const n = beforeHits('/api/report');
+  const p = await expectViewer(url, 'dynamic PDF with auth token');
+  check(hits['/api/report'] - n === 2, 'dynamic PDF: one probe navigation plus one viewer fetch (no extra requests)');
+  await p.close();
+}
+
+// 9e. Dynamically generated attachment without extension → download once.
+{
+  const n = beforeHits('/api/statement');
+  const { download, page: p } = await expectNative(`${base}/api/statement?id=42`, 'dynamic attachment without extension', { download: true });
+  check(download.suggestedFilename() === 'statement-42.pdf' && hits['/api/statement'] - n === 1, 'dynamic attachment: downloaded once with server filename');
+  await p.close();
+}
+
+// 9f. Authenticated sessions: 401 pages are untouched; with the session cookie the viewer loads the PDF.
+await (await expectNative(`${base}/secure.pdf`, 'unauthenticated response (401 HTML)')).page.close();
+await context.addCookies([{ name: 'session', value: 'ok', url: base }]);
+await (await expectViewer(`${base}/secure.pdf`, 'cookie-protected PDF')).close();
+
+// 9g. Unusual headers: case, charset parameter, RFC 5987 filename, bare "Attachment", x-pdf, octet-stream.
+await (await expectViewer(`${base}/weird-inline`, 'uppercase Content-Type with charset + INLINE filename*')).close();
+{
+  const n = beforeHits('/weird-attach');
+  const { page: p } = await expectNative(`${base}/weird-attach`, 'application/x-pdf with bare "Attachment"', { download: true });
+  check(hits['/weird-attach'] - n === 1, 'bare Attachment: requested exactly once');
+  await p.close();
+}
+await (await expectNative(`${base}/octet.pdf`, 'application/octet-stream with .pdf URL', { download: true })).page.close();
+
+// 9h. JavaScript-initiated downloads and embeds from a web page.
+{
+  const app = await context.newPage();
+  await app.goto(`${base}/app`);
+  const popups = [];
+  context.on('page', (p) => popups.push(p));
+
+  // <a download> pointing at an inline PDF: the site asked for a download, so the browser downloads.
+  let n = beforeHits('/inline.pdf');
+  let dl = app.waitForEvent('download', { timeout: 8000 });
+  await app.evaluate((u) => { const a = document.createElement('a'); a.href = u; a.download = ''; document.body.append(a); a.click(); }, `${base}/inline.pdf`);
+  check((await dl).suggestedFilename().includes('Jaar overzicht') && hits['/inline.pdf'] - n === 1, 'a[download] on an inline PDF downloads once, not intercepted');
+
+  // Hidden iframe pointing at an attachment (the "bank statement" pattern).
+  n = beforeHits('/statement.pdf');
+  dl = app.waitForEvent('download', { timeout: 8000 });
+  await app.evaluate((u) => { const f = document.createElement('iframe'); f.style.display = 'none'; f.src = u; document.body.append(f); }, `${base}/statement.pdf`);
+  check((await dl).suggestedFilename() === 'statement.pdf' && hits['/statement.pdf'] - n === 1, 'hidden-iframe attachment downloads once');
+  await settle();
+  check(app.frames().every((f) => !isViewer(f.url())), 'hidden-iframe attachment: no frame was redirected to the viewer');
+
+  // window.open on an attachment.
+  n = beforeHits('/statement.pdf');
+  dl = Promise.race([app.waitForEvent('download', { timeout: 8000 }), context.waitForEvent('page').then((p) => p.waitForEvent('download', { timeout: 8000 }))]);
+  await app.evaluate((u) => window.open(u), `${base}/statement.pdf`);
+  check((await dl).suggestedFilename() === 'statement.pdf' && hits['/statement.pdf'] - n === 1, 'window.open on an attachment downloads once');
+
+  // Frames are left to the browser by default: a hidden iframe used for silent
+  // printing stays same-origin so the page can still call contentWindow.print().
+  const printable = await app.evaluate((u) => new Promise((done) => {
+    const f = document.createElement('iframe'); f.style.display = 'none'; f.src = u;
+    f.onload = () => { try { done(typeof f.contentWindow.print === 'function'); } catch { done(false); } };
+    document.body.append(f);
+  }), `${base}/noext`);
+  check(printable && app.frames().every((f) => !isViewer(f.url())), 'hidden-iframe inline PDF stays native so contentWindow.print() still works');
+  await app.evaluate((u) => { const f = document.createElement('iframe'); f.id = 'emb'; f.src = u; document.body.append(f); }, `${base}/inline.pdf`);
+  await settle(1500);
+  check(app.frames().every((f) => !isViewer(f.url())), 'embedded inline PDF uses the browser viewer by default');
+
+  // Opt-in: embedded PDFs open PDF Studio inside the iframe.
+  await setSettings({ interceptFrames: true });
+  await app.evaluate((u) => { const f = document.createElement('iframe'); f.id = 'emb2'; f.src = u; document.body.append(f); }, `${base}/inline.pdf`);
+  await settle(1500);
+  check(app.frames().some((f) => isViewer(f.url()) && f.url().endsWith('/inline.pdf')), 'embedded inline PDF opens PDF Studio inside the iframe when enabled');
+  n = beforeHits('/statement.pdf');
+  dl = app.waitForEvent('download', { timeout: 8000 });
+  await app.evaluate((u) => { const f = document.createElement('iframe'); f.style.display = 'none'; f.src = u; document.body.append(f); }, `${base}/statement.pdf?v=2`);
+  check((await dl).suggestedFilename() === 'statement.pdf' && hits['/statement.pdf'] - n === 1, 'frames enabled: hidden-iframe attachment still downloads once');
+  await setSettings({ interceptFrames: false });
+
+  // fetch() + blob URL: XHR/fetch are never intercepted and blob: URLs stay with the browser.
+  n = beforeHits('/statement.pdf');
+  const popupPromise = context.waitForEvent('page');
+  const head = await app.evaluate(async (u) => {
+    const res = await fetch(u);
+    const buf = await res.arrayBuffer();
+    const blob = new Blob([buf], { type: 'application/pdf' });
+    window.open(URL.createObjectURL(blob));
+    return String.fromCharCode(...new Uint8Array(buf.slice(0, 4)));
+  }, `${base}/statement.pdf`);
+  const popup = await popupPromise;
+  await settle(1000);
+  check(head === '%PDF' && hits['/statement.pdf'] - n === 1, 'fetch() of an attachment returns the bytes to the page once');
+  check(popup.url().startsWith('blob:') && !isViewer(popup.url()), 'blob: URLs are left to the browser');
+
+  // Programmatic download of a generated blob.
+  dl = app.waitForEvent('download', { timeout: 8000 });
+  await app.evaluate(async (u) => {
+    const blob = await (await fetch(u)).blob();
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'generated.pdf'; document.body.append(a); a.click();
+  }, `${base}/inline.pdf`);
+  check((await dl).suggestedFilename() === 'generated.pdf', 'JS-generated blob download is untouched');
+
+  // Form POST that returns an inline PDF: the viewer cannot replay a POST, so the browser renders it.
+  n = beforeHits('/post-report');
+  const postPopup = context.waitForEvent('page');
+  await app.evaluate((u) => { const f = document.createElement('form'); f.method = 'POST'; f.action = u; f.target = '_blank'; document.body.append(f); f.submit(); }, `${base}/post-report`);
+  const pp = await postPopup;
+  await settle(1000);
+  check(!isViewer(pp.url()) && hits['/post-report'] - n === 1, 'POST responses are left to the browser (documented limitation)');
+
+  for (const p of popups) await p.close().catch(() => {});
+  await app.close();
+}
+
+// 9i. Excluded websites – matched against the original request URL, exact host vs. subdomains.
+{
+  await setSettings({ excludedSites: [{ host: 'localhost', includeSubdomains: false }] });
+  await (await expectNative(`http://localhost:${port}/inline.pdf`, 'excluded exact host')).page.close();
+  await (await expectViewer(`http://sub.localhost:${port}/inline.pdf`, 'subdomain of an exact-host exclusion')).close();
+  await setSettings({ excludedSites: [{ host: 'localhost', includeSubdomains: true }] });
+  await (await expectNative(`http://sub.localhost:${port}/inline.pdf`, 'excluded with subdomains')).page.close();
+  await setSettings({ excludedSites: [] });
+}
+
+// 9j. Handling modes.
+{
+  await setSettings({ pdfMode: 'download' });
+  await (await expectNative(`${base}/inline.pdf`, 'download mode: inline PDF')).page.close();
+  await (await expectNative(`${base}/test.pdf`, 'download mode: .pdf URL')).page.close();
+  check((await sw.evaluate(() => chrome.declarativeNetRequest.getDynamicRules())).length === 0, 'download mode: no interception rules installed');
+
+  await setSettings({ pdfMode: 'always' });
+  await (await expectViewer(`${base}/statement.pdf`, 'always mode: attachment is overridden')).close();
+  await (await expectViewer(`${base}/api/statement?id=7`, 'always mode: extensionless attachment is overridden')).close();
+
+  await setSettings({ pdfMode: 'smart' });
+  await (await expectNative(`${base}/statement.pdf`, 'back in smart mode: attachment', { download: true })).page.close();
+}
 
 // 10. Merge panel from popup-style #merge hash.
 const page3 = await context.newPage();
@@ -255,8 +511,31 @@ check((await opt.locator('#stampList .stamp-row').count()) >= 9, 'options lists 
 await opt.fill('#userName', 'Ada Lovelace');
 await opt.dispatchEvent('#userName', 'change');
 await opt.waitForTimeout(300);
-const stored = await opt.evaluate(() => chrome.storage.local.get('settings'));
+let stored = await opt.evaluate(() => chrome.storage.local.get('settings'));
 check(stored.settings?.userName === 'Ada Lovelace', 'settings persist to chrome.storage');
+check(await opt.isChecked('input[name="pdfMode"][value="smart"]'), 'options: smart mode is selected by default');
+check((await opt.isVisible('#interceptFrames')) && !(await opt.isChecked('#interceptFrames')), 'options: frame interception is shown for smart mode and off by default');
+await opt.fill('#exclusionHost', 'not a host');
+await opt.click('#exclusionForm button[type="submit"]');
+check(await opt.isVisible('#exclusionError'), 'options: invalid exclusion shows an error');
+await opt.fill('#exclusionHost', 'https://InsideBusiness.ING.com/portal');
+await opt.check('#exclusionSubdomains');
+await opt.click('#exclusionForm button[type="submit"]');
+await opt.waitForSelector('#exclusionList li');
+stored = await opt.evaluate(() => chrome.storage.local.get('settings'));
+check(JSON.stringify(stored.settings?.excludedSites) === JSON.stringify([{ host: 'insidebusiness.ing.com', includeSubdomains: true }]), 'options: exclusion is normalised and stored');
+check((await opt.textContent('#exclusionList li')).includes('*.insidebusiness.ing.com'), 'options: exclusion listed with subdomain marker');
+await opt.click('#exclusionList li button');
+await opt.waitForSelector('#exclusionList li', { state: 'detached' });
+stored = await opt.evaluate(() => chrome.storage.local.get('settings'));
+check(stored.settings?.excludedSites.length === 0, 'options: exclusion removed');
+await opt.check('input[name="pdfMode"][value="always"]');
+await opt.waitForTimeout(300);
+stored = await opt.evaluate(() => chrome.storage.local.get('settings'));
+check(stored.settings?.pdfMode === 'always', 'options: mode change persists');
+check(await opt.isHidden('#interceptFrames'), 'options: frame option hidden outside smart mode');
+await opt.check('input[name="pdfMode"][value="smart"]');
+await opt.waitForTimeout(300);
 
 // 12. Language switch: Dutch UI, Dutch built-in stamp labels, manifest localisation present.
 await opt.selectOption('#language', 'nl');
@@ -302,5 +581,6 @@ if (realErrors.length) {
 }
 await context.close();
 server.close();
+rmSync(profileDir, { recursive: true, force: true });
 if (realErrors.length) process.exit(1);
 console.log('\nSMOKE OK');

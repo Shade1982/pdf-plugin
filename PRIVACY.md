@@ -24,13 +24,13 @@ PDF Studio is a browser extension for viewing, filling, signing, stamping, mergi
 
 | Permission | Why it is needed |
 | --- | --- |
-| Access to all websites (`<all_urls>`), `declarativeNetRequest`, `webRequest`, `webNavigation` | To detect PDF links/responses on any website and open them in PDF Studio instead of the default viewer, and to load the PDF you opened. You can turn interception off in the popup or Settings. |
+| Access to all websites (`<all_urls>`), `declarativeNetRequest`, `webNavigation` | To open PDFs from any website in PDF Studio instead of the default viewer (via declarative browser rules – the extension does not read your traffic), and to load the PDF you opened. PDFs a website marks as a download are left to the browser. You can exclude websites or turn interception off in the popup or Settings. |
 | `storage` | To save your settings, signatures and stamps locally. |
 | `contextMenus` | For the “Open link in PDF Studio” right‑click menu entry. |
 
 ## Your control
 
-- Interception of PDF links can be disabled at any time (popup toggle or Settings).
+- Interception of PDFs can be limited per website or disabled at any time (popup or Settings → PDF handling).
 - Signatures, stamps and the AI API key can be deleted in Settings.
 - Removing the extension deletes all locally stored data.
 

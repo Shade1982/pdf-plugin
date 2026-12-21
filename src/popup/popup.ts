@@ -2,6 +2,7 @@ import { $ } from '../shared/dom';
 import { initI18n, localizeDom } from '../shared/i18n';
 import { putHandoff } from '../shared/handoff';
 import { sendToBackground, viewerUrl } from '../shared/messages';
+import { isPdfHandlingMode } from '../shared/pdf-handling';
 import { getSettings, saveSettings } from '../shared/storage';
 
 const fileInput = $<HTMLInputElement>('fileInput');
@@ -37,17 +38,17 @@ $('viewer').addEventListener('click', async () => {
 
 $('options').addEventListener('click', () => chrome.runtime.openOptionsPage());
 
-const intercept = $<HTMLInputElement>('intercept');
-intercept.addEventListener('change', async () => {
-  await saveSettings({ interceptPdfs: intercept.checked });
-  await sendToBackground({ type: 'set-intercept', enabled: intercept.checked });
+const pdfMode = $<HTMLSelectElement>('pdfMode');
+pdfMode.addEventListener('change', async () => {
+  if (!isPdfHandlingMode(pdfMode.value)) return;
+  await saveSettings({ pdfMode: pdfMode.value });
 });
 
 void (async () => {
   await initI18n();
   localizeDom();
   const settings = await getSettings();
-  intercept.checked = settings.interceptPdfs;
+  pdfMode.value = settings.pdfMode;
   $('version').textContent = `v${chrome.runtime.getManifest().version}`;
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
   ($('openTab') as HTMLButtonElement).disabled = !tab?.url || !/^https?:|^file:/.test(tab.url);

@@ -1,42 +1,37 @@
 import { viewerUrl, type BackgroundMessage, type BackgroundResponse } from '../shared/messages';
 import { initI18n, t } from '../shared/i18n';
+import { buildInterceptRules, PRIORITY_BYPASS } from '../shared/pdf-handling';
 import { getSettings } from '../shared/storage';
-import { looksLikePdfUrl } from '../shared/url';
 
-const REDIRECT_RULE_ID = 1;
 const BYPASS_RULE_BASE = 1000;
 const VIEWER_PATH = chrome.runtime.getURL('viewer.html');
 
 /** URLs the user asked to open with the browser's own viewer (consumed once). */
 const bypassUrls = new Set<string>();
 
-async function applyInterceptRules(enabled: boolean): Promise<void> {
+/**
+ * Replaces the dynamic rule set with the one for the current settings. HTTP(S)
+ * interception is entirely declarative: in "smart" mode the browser evaluates
+ * the rule once response headers are known, so `Content-Disposition:
+ * attachment` responses are never redirected and download normally.
+ */
+async function syncRulesFromSettings(): Promise<void> {
+  const { pdfMode, excludedSites, interceptFrames } = await getSettings();
   const existing = await chrome.declarativeNetRequest.getDynamicRules();
-  const removeRuleIds = existing.map((r) => r.id);
-  const addRules: chrome.declarativeNetRequest.Rule[] = enabled
-    ? [
-        {
-          id: REDIRECT_RULE_ID,
-          priority: 1,
-          action: {
-            type: 'redirect',
-            redirect: { regexSubstitution: `${VIEWER_PATH}?file=\\0` },
-          },
-          condition: {
-            regexFilter: '^https?://.+\\.pdf([?#].*)?$',
-            isUrlFilterCaseSensitive: false,
-            resourceTypes: ['main_frame', 'sub_frame'],
-            excludedInitiatorDomains: [chrome.runtime.id],
-          },
-        },
-      ]
-    : [];
-  await chrome.declarativeNetRequest.updateDynamicRules({ removeRuleIds, addRules });
+  await chrome.declarativeNetRequest.updateDynamicRules({
+    removeRuleIds: existing.map((r) => r.id),
+    addRules: buildInterceptRules(pdfMode, excludedSites, { viewerPath: VIEWER_PATH, extensionId: chrome.runtime.id, interceptFrames }),
+  });
 }
 
-async function syncRulesFromSettings(): Promise<void> {
-  const { interceptPdfs } = await getSettings();
-  await applyInterceptRules(interceptPdfs);
+// Settings changes and lifecycle events can arrive back to back; run syncs
+// one at a time so two updates never race on the same rule IDs.
+let pendingSync: Promise<void> = Promise.resolve();
+function scheduleRuleSync(): Promise<void> {
+  pendingSync = pendingSync.then(syncRulesFromSettings).catch((e: unknown) => {
+    console.warn('PDF Studio: failed to update interception rules', e);
+  });
+  return pendingSync;
 }
 
 /**
@@ -50,7 +45,7 @@ async function bypassOnce(url: string): Promise<void> {
     addRules: [
       {
         id,
-        priority: 10,
+        priority: PRIORITY_BYPASS,
         action: { type: 'allow' },
         condition: { urlFilter: url.split('#')[0], resourceTypes: ['main_frame', 'sub_frame'] },
       },
@@ -62,42 +57,14 @@ async function bypassOnce(url: string): Promise<void> {
   }, 15_000);
 }
 
-function isPdfResponse(headers: chrome.webRequest.HttpHeader[] | undefined): boolean {
-  if (!headers) return false;
-  let isPdf = false;
-  let attachment = false;
-  for (const h of headers) {
-    const name = h.name.toLowerCase();
-    const value = (h.value ?? '').toLowerCase();
-    if (name === 'content-type' && (value.includes('application/pdf') || value.includes('application/x-pdf'))) isPdf = true;
-    if (name === 'content-disposition' && value.startsWith('attachment')) attachment = true;
-  }
-  return isPdf && !attachment;
-}
-
-// Fallback for PDFs served from URLs without a .pdf extension: MV3 can't block
-// here, so we observe the response and re-navigate the tab to the viewer.
-chrome.webRequest.onHeadersReceived.addListener(
-  (details) => {
-    if (details.tabId < 0 || details.statusCode >= 300) return;
-    if (details.url.startsWith(VIEWER_PATH) || looksLikePdfUrl(details.url)) return;
-    if (bypassUrls.has(details.url)) return;
-    if (!isPdfResponse(details.responseHeaders)) return;
-    void getSettings().then(({ interceptPdfs }) => {
-      if (!interceptPdfs) return;
-      void chrome.tabs.update(details.tabId, { url: viewerUrl({ url: details.url }) });
-    });
-  },
-  { urls: ['http://*/*', 'https://*/*'], types: ['main_frame'] },
-  ['responseHeaders'],
-);
-
 // file:// PDFs (requires "Allow access to file URLs" in the extension settings).
+// Local files carry no HTTP headers, so the extension's viewer is used unless
+// interception is switched off.
 chrome.webNavigation.onBeforeNavigate.addListener((details) => {
   if (details.frameId !== 0 || !details.url.startsWith('file:') || !/\.pdf([?#].*)?$/i.test(details.url)) return;
   if (bypassUrls.has(details.url)) return;
-  void getSettings().then(({ interceptPdfs }) => {
-    if (!interceptPdfs) return;
+  void getSettings().then(({ pdfMode }) => {
+    if (pdfMode === 'download') return;
     void chrome.tabs.update(details.tabId, { url: viewerUrl({ url: details.url }) });
   });
 });
@@ -110,9 +77,6 @@ chrome.runtime.onMessage.addListener((msg: BackgroundMessage, _sender, sendRespo
         return { ok: true } as const;
       case 'bypass-once':
         await bypassOnce(msg.url);
-        return { ok: true } as const;
-      case 'set-intercept':
-        await applyInterceptRules(msg.enabled);
         return { ok: true } as const;
       case 'ping':
         return { ok: true } as const;
@@ -132,17 +96,20 @@ async function createContextMenus(): Promise<void> {
 }
 
 chrome.runtime.onInstalled.addListener(() => {
-  void syncRulesFromSettings();
   void createContextMenus();
 });
 chrome.runtime.onStartup.addListener(() => {
-  void syncRulesFromSettings();
   void createContextMenus();
 });
 
+// The rule set is derived purely from settings, so re-apply it whenever the
+// worker starts. This also repairs rules left behind by an older version in
+// case no install/startup event was delivered (e.g. developer reloads).
+void scheduleRuleSync();
+
 chrome.storage.onChanged.addListener((changes, area) => {
   if (area !== 'local' || !changes['settings']) return;
-  void syncRulesFromSettings();
+  void scheduleRuleSync();
   const before = (changes['settings'].oldValue as { language?: string } | undefined)?.language;
   const after = (changes['settings'].newValue as { language?: string } | undefined)?.language;
   if (before !== after) void createContextMenus();
