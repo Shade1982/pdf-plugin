@@ -6,6 +6,7 @@ import { $, el } from '../shared/dom';
 import { putHandoff, takeHandoff } from '../shared/handoff';
 import { initI18n, localizeDom, t } from '../shared/i18n';
 import { sendToBackground } from '../shared/messages';
+import { hasPdfHeader } from '../shared/pdf-sniff';
 import { getSettings } from '../shared/storage';
 import type { Overlay } from '../shared/types';
 import { fileNameFromUrl, parseFileParam, stripPdfExtension } from '../shared/url';
@@ -114,12 +115,58 @@ async function openBytes(
   }
 }
 
+const HANDOFF_KEY = 'pdfStudio.handoff';
+const HANDOFF_WINDOW_MS = 30_000;
+
+/** Origin and path only – query strings on these URLs tend to carry tokens. */
+function safeLocation(url: string): string {
+  try {
+    const u = new URL(url);
+    return `${u.origin}${u.pathname}`;
+  } catch {
+    return '';
+  }
+}
+
+/**
+ * Hands a URL back to the browser (bypassing interception once). Used when the
+ * site did not give the viewer's request the PDF the intercepted navigation
+ * received – typically a sign-in or landing page because that navigation's
+ * cookies or one-time token are not replayed on our fetch (OneDrive/SharePoint
+ * links from Outlook, for instance). Guarded so a site that keeps answering
+ * with something else cannot bounce between the viewer and itself forever.
+ */
+async function handOffToBrowser(url: string): Promise<boolean> {
+  try {
+    const prev = JSON.parse(sessionStorage.getItem(HANDOFF_KEY) ?? 'null') as { url: string; at: number } | null;
+    if (prev?.url === url && Date.now() - prev.at < HANDOFF_WINDOW_MS) return false;
+    sessionStorage.setItem(HANDOFF_KEY, JSON.stringify({ url, at: Date.now() }));
+  } catch {
+    /* sessionStorage unavailable: still hand off once */
+  }
+  const res = await sendToBackground({ type: 'open-native', url });
+  if (!res.ok || !res.navigated) location.replace(url);
+  return true;
+}
+
 async function openUrl(url: string): Promise<void> {
   $('docTitle').textContent = t('loading');
   try {
     const res = await fetch(url, { credentials: 'include' });
-    if (!res.ok) throw new Error(`${res.status} ${res.statusText}`);
-    const bytes = new Uint8Array(await res.arrayBuffer());
+    const bytes = res.ok ? new Uint8Array(await res.arrayBuffer()) : null;
+    if (!bytes || !hasPdfHeader(bytes)) {
+      // Diagnostic for "works in the browser, not in the viewer" reports: shows
+      // whether the fetch was bounced to a sign-in page, got an HTML wrapper, etc.
+      console.warn('PDF Studio: URL did not return a PDF', {
+        status: res.status,
+        contentType: res.headers.get('content-type'),
+        redirected: res.redirected,
+        finalLocation: safeLocation(res.url),
+        preview: bytes ? new TextDecoder().decode(bytes.subarray(0, 200)) : null,
+      });
+      if (await handOffToBrowser(url)) return;
+      throw new Error(bytes ? t('errNotPdf') : `${res.status} ${res.statusText}`);
+    }
     let name = fileNameFromUrl(url);
     const cd = res.headers.get('content-disposition');
     const m = cd && (/filename\*=UTF-8''([^;]+)/i.exec(cd) || /filename="?([^";]+)"?/i.exec(cd));

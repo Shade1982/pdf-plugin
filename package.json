@@ -1,6 +1,6 @@
 {
   "name": "pdf-plugin",
-  "version": "1.4.0",
+  "version": "1.4.1",
   "description": "Edge/Chromium extension: open, fill & sign, stamp, merge, summarize and print PDFs",
   "scripts": {
     "dev": "vite build --watch",

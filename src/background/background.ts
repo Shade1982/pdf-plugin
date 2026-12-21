@@ -69,7 +69,7 @@ chrome.webNavigation.onBeforeNavigate.addListener((details) => {
   });
 });
 
-chrome.runtime.onMessage.addListener((msg: BackgroundMessage, _sender, sendResponse: (r: BackgroundResponse) => void) => {
+chrome.runtime.onMessage.addListener((msg: BackgroundMessage, sender, sendResponse: (r: BackgroundResponse) => void) => {
   (async () => {
     switch (msg.type) {
       case 'open-viewer':
@@ -78,6 +78,18 @@ chrome.runtime.onMessage.addListener((msg: BackgroundMessage, _sender, sendRespo
       case 'bypass-once':
         await bypassOnce(msg.url);
         return { ok: true } as const;
+      case 'open-native': {
+        // Lets the browser handle a URL the viewer could not open (e.g. the
+        // site only serves the PDF to the original navigation). Top-level
+        // viewers are navigated from here because an extension page cannot
+        // always navigate itself to file: URLs; frames fall back to doing it
+        // themselves.
+        await bypassOnce(msg.url);
+        const tabId = sender.tab?.id;
+        if (tabId === undefined || sender.frameId !== 0) return { ok: true, navigated: false } as const;
+        await chrome.tabs.update(tabId, { url: msg.url });
+        return { ok: true, navigated: true } as const;
+      }
       case 'ping':
         return { ok: true } as const;
       default:

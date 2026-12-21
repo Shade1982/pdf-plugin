@@ -203,6 +203,9 @@
   "errLoadUrl": {
     "message": "Could not load $1: $2"
   },
+  "errNotPdf": {
+    "message": "the site did not return a PDF (you may need to sign in there first)"
+  },
   "errFileUrlHint": {
     "message": "For local files, enable \"Allow access to file URLs\" for this extension on its details page."
   },

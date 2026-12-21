@@ -203,6 +203,9 @@
   "errLoadUrl": {
     "message": "Kan $1 niet laden: $2"
   },
+  "errNotPdf": {
+    "message": "de site leverde geen PDF op (mogelijk moet je daar eerst inloggen)"
+  },
   "errFileUrlHint": {
     "message": "Schakel voor lokale bestanden \"Toegang tot bestands-URL's toestaan\" in op de detailpagina van deze extensie."
   },

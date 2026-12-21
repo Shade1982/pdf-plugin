@@ -72,6 +72,14 @@ const server = createServer((req, res) => {
         return res.end('<h1>login required</h1>');
       }
       return pdf();
+    // Like OneDrive/SharePoint links from Outlook: the PDF is only served to the
+    // browser's own navigation; the viewer's fetch() gets a 200 HTML page instead.
+    case '/onedrive.pdf':
+      if (req.headers['sec-fetch-dest'] !== 'document') {
+        res.writeHead(200, { 'Content-Type': 'text/html' });
+        return res.end('<!doctype html><title>Sign in</title><body>Sign in to OneDrive</body>');
+      }
+      return pdf({ 'Content-Disposition': 'inline; filename="attachment.pdf"' });
     case '/post-report':
       if (req.method !== 'POST') {
         res.writeHead(405, { 'Content-Type': 'text/plain' });
@@ -384,6 +392,34 @@ await (await expectViewer(`${base}/noext`, 'application/pdf without extension or
 await (await expectNative(`${base}/secure.pdf`, 'unauthenticated response (401 HTML)')).page.close();
 await context.addCookies([{ name: 'session', value: 'ok', url: base }]);
 await (await expectViewer(`${base}/secure.pdf`, 'cookie-protected PDF')).close();
+
+// 9f'. The site serves the PDF to the navigation only (OneDrive/SharePoint links from
+// Outlook): the viewer's re-fetch gets an HTML page, so it hands the URL back to the
+// browser once instead of failing with "Invalid PDF structure".
+{
+  const url = `${base}/onedrive.pdf`;
+  const n = beforeHits('/onedrive.pdf');
+  const p = await context.newPage();
+  await p.goto(url, { waitUntil: 'commit' }).catch(() => {});
+  // Viewer first (intercepted), then back to the original URL via the one-shot bypass.
+  await p.waitForURL((u) => u.href === url, { timeout: 10_000 });
+  await settle();
+  check(p.url() === url && p.frames().every((f) => !isViewer(f.url())), 'navigation-only PDF: handed back to the browser instead of failing in the viewer');
+  check(hits['/onedrive.pdf'] - n === 3, `navigation-only PDF: probe + viewer fetch + hand-off = 3 requests (got ${hits['/onedrive.pdf'] - n})`);
+  await p.close();
+}
+// Loop guard: a URL that keeps not being a PDF is handed off once per tab, then reported.
+{
+  const url = `${base}/app`;
+  const p = await context.newPage();
+  await p.goto(`${viewerBase}?file=${url}`, { waitUntil: 'commit' }).catch(() => {});
+  await p.waitForURL(url, { timeout: 10_000 });
+  check(p.url() === url, 'non-PDF URL opened via the viewer is handed to the browser');
+  await p.goto(`${viewerBase}?file=${url}`, { waitUntil: 'commit' }).catch(() => {});
+  await p.waitForSelector('.toast.error', { timeout: 10_000 });
+  check(isViewer(p.url()) && (await p.textContent('.toast.error')).includes('did not return a PDF'), 'second non-PDF response within 30 s shows an error instead of bouncing again');
+  await p.close();
+}
 
 // 9g. Unusual headers: case, charset parameter, RFC 5987 filename, bare "Attachment", x-pdf, octet-stream.
 await (await expectViewer(`${base}/weird-inline`, 'uppercase Content-Type with charset + INLINE filename*')).close();

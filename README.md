@@ -152,7 +152,11 @@ the service worker only rebuilds the rule set when settings change.
   *Also open PDFs embedded in web pages* is enabled: a frame may be invisible
   (web apps print or hand off PDFs through hidden iframes, and
   `iframe.contentWindow.print()` breaks once the frame is cross‑origin), and
-  the browser's own viewer handles visible embeds fine.
+  the browser's own viewer handles visible embeds fine. Web apps with their
+  own PDF viewer (OneDrive/SharePoint, for example) load the file into a frame
+  through a short‑lived link that cannot be fetched a second time; with this
+  option on, such frames are detected and handed back to the browser (see
+  below), but excluding the site is the cleaner choice.
 * **Always open in PDF Studio** – the historic URL rule (`http(s)://…*.pdf`,
   evaluated before the request is sent) plus a header rule without the
   attachment exclusion. Every PDF opens in the viewer, even when a site wants it
@@ -171,8 +175,13 @@ Trade‑offs and cases that cannot be classified reliably:
 * Respecting `Content-Disposition` requires asking the server first. In Smart
   mode an inline PDF therefore costs one aborted navigation (headers only, body
   discarded) plus the viewer's own fetch. Attachments are requested exactly
-  once. Single‑use download links that only work for the first request may fail
-  in the viewer; add the site to the exclusions or use the browser's viewer.
+  once. Some sites only serve the PDF to that first navigation – single‑use
+  download links, or sign‑in cookies that are not sent along with the
+  extension's fetch (e.g. OneDrive/SharePoint links from Outlook when
+  third‑party cookies are blocked). When the viewer's request comes back with
+  anything other than a PDF (a sign‑in page, say) it hands the URL back to the
+  browser with a one‑time bypass so the browser's own viewer shows the file;
+  add the site to the exclusions to skip the detour altogether.
 * Responses to **POST** forms are never redirected (the viewer can only GET);
   the browser's own viewer shows them.
 * `application/octet-stream` (or any other non‑PDF type) is never intercepted

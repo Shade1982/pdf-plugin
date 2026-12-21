@@ -5,6 +5,7 @@ import { currentLocale, setLanguage, t } from '../src/shared/i18n';
 import en from '../src/locales/en.json';
 import nl from '../src/locales/nl.json';
 import { getBuiltinStamps, resolveStampContent } from '../src/shared/stamps';
+import { hasPdfHeader } from '../src/shared/pdf-sniff';
 import { fileNameFromUrl, looksLikePdfUrl, parseFileParam } from '../src/shared/url';
 
 const d = new Date(2026, 11, 17, 15, 7); // 17 Dec 2026 15:07 local
@@ -51,6 +52,20 @@ describe('url helpers', () => {
     expect(fileNameFromUrl('nonsense')).toBe('document.pdf');
     expect(looksLikePdfUrl('https://a.b/x.PDF')).toBe(true);
     expect(looksLikePdfUrl('https://a.b/x.pdf.html')).toBe(false);
+  });
+});
+
+describe('hasPdfHeader', () => {
+  const enc = new TextEncoder();
+  it('accepts a header at the start or within the first 1 KiB', () => {
+    expect(hasPdfHeader(enc.encode('%PDF-1.7\n%âãÏÓ'))).toBe(true);
+    expect(hasPdfHeader(new Uint8Array([...new Uint8Array(1000), ...enc.encode('%PDF-1.4')]))).toBe(true);
+  });
+  it('rejects sign-in pages, truncated signatures and late headers', () => {
+    expect(hasPdfHeader(enc.encode('<!DOCTYPE html><html><body>Sign in to OneDrive</body></html>'))).toBe(false);
+    expect(hasPdfHeader(enc.encode('%PDF'))).toBe(false);
+    expect(hasPdfHeader(new Uint8Array(0))).toBe(false);
+    expect(hasPdfHeader(new Uint8Array([...new Uint8Array(1024), ...enc.encode('%PDF-1.4')]))).toBe(false);
   });
 });
 

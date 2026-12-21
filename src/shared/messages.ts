@@ -1,9 +1,10 @@
 export type BackgroundMessage =
   | { type: 'open-viewer'; url?: string; docId?: string }
   | { type: 'bypass-once'; url: string }
+  | { type: 'open-native'; url: string }
   | { type: 'ping' };
 
-export type BackgroundResponse = { ok: true } | { ok: false; error: string };
+export type BackgroundResponse = { ok: true; navigated?: boolean } | { ok: false; error: string };
 
 export function sendToBackground(msg: BackgroundMessage): Promise<BackgroundResponse> {
   return new Promise((resolve) => {
