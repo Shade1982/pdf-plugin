@@ -111,7 +111,20 @@ let [sw] = context.serviceWorkers();
 if (!sw) sw = await context.waitForEvent('serviceworker');
 const extId = new URL(sw.url()).host;
 console.log('extension id', extId);
-await new Promise((r) => setTimeout(r, 500));
+
+// The service worker installs the interception rules asynchronously on start;
+// on slow machines that can take longer than the first navigation below.
+{
+  const deadline = Date.now() + 15_000;
+  let ids = [];
+  while (Date.now() < deadline) {
+    ids = (await sw.evaluate(() => chrome.declarativeNetRequest.getDynamicRules())).map((r) => r.id);
+    if (ids.length) break;
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  if (!ids.length) throw new Error('interception rules were not installed within 15s');
+  console.log('dynamic rules', ids.join(','));
+}
 
 function check(cond, msg) {
   if (!cond) throw new Error(`FAIL: ${msg}`);
