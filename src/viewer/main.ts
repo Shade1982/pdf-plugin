@@ -17,6 +17,7 @@ import { OverlayManager } from './overlays';
 import { PagesPanel } from './pages-panel';
 import { EventBus, PDFFindController, PDFLinkService, PDFViewer, configurePdfjs, loadPdf, pdfjs } from './pdfjs';
 import { printPdf } from './print';
+import { ensureWritable, handleFromDrop, pickOpenFile, pickSaveFile, writeFile } from './save';
 import { openSignatureDialog } from './signature-dialog';
 import { openStampDialog } from './stamp-dialog';
 import { SidePanel, showSummaryPanel } from './summary-panel';
@@ -64,6 +65,8 @@ interface DocState {
   sourceUrl: string | null;
   original: Uint8Array;
   dirty: boolean;
+  /** On-disk file behind the document (picker/drop/Save as); Save writes back to it. */
+  handle: FileSystemFileHandle | null;
 }
 let doc: DocState | null = null;
 
@@ -73,7 +76,7 @@ async function openBytes(
   bytes: Uint8Array,
   name: string,
   sourceUrl: string | null = null,
-  opts: { keepOverlays?: Overlay[]; keepPage?: number } = {},
+  opts: { keepOverlays?: Overlay[]; keepPage?: number; handle?: FileSystemFileHandle | null } = {},
 ): Promise<void> {
   try {
     const previousScale = doc ? viewer.currentScaleValue : null;
@@ -88,7 +91,7 @@ async function openBytes(
     // pdf.js transfers the buffer to the worker; keep a copy for merge/flatten.
     const original = bytes.slice();
     const [pdf, { defaultZoom }] = await Promise.all([loadPdf(bytes), getSettings()]);
-    doc = { pdf, name, sourceUrl, original, dirty: false };
+    doc = { pdf, name, sourceUrl, original, dirty: false, handle: opts.handle ?? null };
     // Register before setDocument: pagesinit fires as soon as the first page is known.
     eventBus.on('pagesinit', () => {
       viewer.currentScaleValue = opts.keepPage && previousScale ? previousScale : defaultZoom === '100' ? '1' : defaultZoom;
@@ -98,9 +101,7 @@ async function openBytes(
     linkService.setDocument(pdf, (sourceUrl ?? null) as never);
     $('pageCount').textContent = String(pdf.numPages);
     ($('pageNumber') as HTMLInputElement).max = String(pdf.numPages);
-    $('docTitle').textContent = name;
-    $('docTitle').title = name;
-    document.title = `${name} – ${t('appName')}`;
+    setDocName(name);
     $('dropzone').classList.add('hidden');
     const storage = pdf.annotationStorage as unknown as { onSetModified: (() => void) | null; onResetModified: (() => void) | null };
     storage.onSetModified = () => markDirty();
@@ -182,8 +183,20 @@ async function openUrl(url: string): Promise<void> {
   }
 }
 
-async function openFile(file: File): Promise<void> {
-  await openBytes(await readFileBytes(file), file.name);
+async function openFile(file: File, handle: FileSystemFileHandle | null = null): Promise<void> {
+  await openBytes(await readFileBytes(file), file.name, null, { handle });
+}
+
+/** Open dialog: the OS picker when available (its handle lets Save overwrite the file), else the <input>. */
+async function openViaPicker(): Promise<void> {
+  const picked = await pickOpenFile();
+  if (picked === 'cancelled') return;
+  if (picked === 'unavailable') {
+    const [file] = await pickFiles(fileInput);
+    if (file) await openFile(file);
+    return;
+  }
+  await openFile(await picked.getFile(), picked);
 }
 
 function markDirty(flag = true) {
@@ -224,7 +237,7 @@ async function runPageOps(ops: PageOp[]): Promise<void> {
     const hadHeader = overlays.hasGroup(HEADER_GROUP);
     const current = viewer.currentPageNumber;
     const newIndex = ops.findIndex((o) => o.source === current);
-    await openBytes(bytes, doc.name, doc.sourceUrl, { keepOverlays: kept, keepPage: newIndex >= 0 ? newIndex + 1 : 1 });
+    await openBytes(bytes, doc.name, doc.sourceUrl, { keepOverlays: kept, keepPage: newIndex >= 0 ? newIndex + 1 : 1, handle: doc.handle });
     if (doc) {
       doc.dirty = true;
       if (hadHeader) await reapplyHeaderFooter(overlays, doc.pdf, doc.name, await getSettings());
@@ -254,7 +267,7 @@ async function insertPdfFiles(at: number): Promise<void> {
       .all()
       .filter((o) => o.group !== HEADER_GROUP)
       .map((o) => (o.page > at ? { ...o, page: o.page + inserted } : o));
-    await openBytes(bytes, doc.name, doc.sourceUrl, { keepOverlays: kept, keepPage: at + 1 });
+    await openBytes(bytes, doc.name, doc.sourceUrl, { keepOverlays: kept, keepPage: at + 1, handle: doc.handle });
     if (doc) {
       doc.dirty = true;
       if (hadHeader) await reapplyHeaderFooter(overlays, doc.pdf, doc.name, await getSettings());
@@ -311,16 +324,46 @@ async function rasterizeTextOverlay(ov: Overlay): Promise<string> {
 
 function outputName(): string {
   if (!doc) return 'document.pdf';
+  // A file the user already chose a name for keeps it.
+  if (doc.handle) return doc.name;
   const edited = overlays.count > 0 || doc.pdf.annotationStorage.size > 0 || doc.dirty;
-  return edited ? `${stripPdfExtension(doc.name)}-edited.pdf` : doc.name;
+  return edited && !/-edited\.pdf$/i.test(doc.name) ? `${stripPdfExtension(doc.name)}-edited.pdf` : doc.name;
 }
 
-async function save(): Promise<void> {
+function setDocName(name: string): void {
+  if (!doc) return;
+  doc.name = name;
+  $('docTitle').textContent = name;
+  $('docTitle').title = name;
+  document.title = `${name} – ${t('appName')}`;
+}
+
+/**
+ * Save writes back to the document's file when there is one, otherwise (and
+ * for "Save as") it shows the OS dialog. Pickers and permission prompts need
+ * the click's user activation, so they run before the export, which may take
+ * a moment for large documents. Falls back to a browser download where the
+ * File System Access API is unavailable.
+ */
+async function save(as = false): Promise<void> {
   if (!doc) return;
   try {
+    let target = !as && doc.handle && (await ensureWritable(doc.handle)) ? doc.handle : null;
+    if (!target) {
+      const picked = await pickSaveFile(outputName(), doc.handle ?? undefined);
+      if (picked === 'cancelled') return;
+      if (picked === 'unavailable') {
+        downloadBytes(await exportBytes(), outputName());
+        toast(t('saved'));
+        return;
+      }
+      target = picked;
+    }
     const bytes = await exportBytes();
-    downloadBytes(bytes, outputName());
-    toast(t('saved'));
+    await writeFile(target, bytes);
+    doc.handle = target;
+    setDocName(target.name);
+    toast(t('savedTo', target.name));
   } catch (e) {
     toast(t('errSave', (e as Error).message), 'error');
   }
@@ -356,10 +399,7 @@ const imageInput = $<HTMLInputElement>('imageInput');
 const insertPdfInput = $<HTMLInputElement>('insertPdfInput');
 
 for (const id of ['btnOpen', 'btnOpenEmpty']) {
-  $(id).addEventListener('click', async () => {
-    const [file] = await pickFiles(fileInput);
-    if (file) await openFile(file);
-  });
+  $(id).addEventListener('click', () => void openViaPicker());
 }
 $('btnSave').addEventListener('click', () => void save());
 $('btnPrint').addEventListener('click', () => void print());
@@ -582,6 +622,9 @@ menu.addEventListener('click', async (e) => {
   const action = (e.target as HTMLElement).closest<HTMLButtonElement>('button')?.dataset['action'];
   menu.classList.add('hidden');
   switch (action) {
+    case 'save-as':
+      await save(true);
+      break;
     case 'open-native': {
       if (!doc?.sourceUrl) return toast(t('nativeOnlyUrl'), 'error');
       await sendToBackground({ type: 'bypass-once', url: doc.sourceUrl });
@@ -631,7 +674,7 @@ document.addEventListener('keydown', (e) => {
       break;
     case 's':
       e.preventDefault();
-      void save();
+      void save(e.shiftKey);
       break;
     case 'p':
       e.preventDefault();
@@ -679,10 +722,15 @@ for (const target of [document.body]) {
   target.addEventListener('drop', async (e) => {
     dropzone.classList.remove('drag-over');
     document.body.classList.remove('drag-over');
+    const items = [...(e.dataTransfer?.items ?? [])];
     const files = [...(e.dataTransfer?.files ?? [])].filter((f) => /\.pdf$/i.test(f.name) || f.type === 'application/pdf');
     if (!files.length) return;
     e.preventDefault();
-    if (files.length === 1) await openFile(files[0]!);
+    if (files.length === 1) {
+      // Handles must be requested synchronously within the drop event.
+      const item = items.find((i) => i.kind === 'file' && i.getAsFile()?.name === files[0]!.name);
+      await openFile(files[0]!, item ? await handleFromDrop(item) : null);
+    }
     else {
       toast(t('openingInCombine', files.length));
       await showMergePanel(panel, { pickFiles: () => pickFiles(mergeInput), initialFiles: files });

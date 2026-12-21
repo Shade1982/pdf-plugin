@@ -108,6 +108,12 @@ const context = await chromium.launchPersistentContext(profileDir, {
 });
 
 const errors = [];
+// Headless Chromium cannot show the OS file dialogs; hide the File System Access
+// pickers so Save takes the download fallback. Scenario 7b installs a mock.
+await context.addInitScript(() => {
+  Object.defineProperty(window, 'showSaveFilePicker', { value: undefined, writable: true, configurable: true });
+  Object.defineProperty(window, 'showOpenFilePicker', { value: undefined, writable: true, configurable: true });
+});
 context.on('page', (p) => {
   p.on('pageerror', (e) => errors.push(`[pageerror] ${e.message}`));
   p.on('console', (m) => {
@@ -222,6 +228,48 @@ check(String(xo1).includes('Image'), 'signature image embedded on page 1');
 const xo2 = saved.getPage(1).node.Resources()?.lookup(saved.context.obj('XObject'));
 check(String(xo2).includes('Image'), 'stamp image embedded on page 2');
 
+
+// 7b. Save as / Save with the File System Access API (mocked picker): the first save
+// shows the dialog and writes to the chosen file; the next Save overwrites it silently.
+{
+  await page.evaluate(() => {
+    const files = (window.__fsa = { picks: [], writes: [] });
+    const handle = (name) => ({
+      kind: 'file',
+      name,
+      queryPermission: async () => 'granted',
+      requestPermission: async () => 'granted',
+      createWritable: async () => ({
+        write: async (chunk) => files.writes.push({ name, head: new TextDecoder().decode(new Uint8Array(chunk).subarray(0, 5)) }),
+        close: async () => {},
+        abort: async () => {},
+      }),
+    });
+    window.showSaveFilePicker = async (opts) => {
+      files.picks.push(opts);
+      return handle('Chosen name.pdf');
+    };
+  });
+  await page.click('#btnSave');
+  await page.waitForFunction(() => window.__fsa.writes.length === 1);
+  let fsa = await page.evaluate(() => window.__fsa);
+  check(fsa.picks[0]?.suggestedName === 'test-edited.pdf' && fsa.picks[0]?.id, 'Save as: OS dialog suggests the output name and remembers its directory');
+  check(fsa.writes[0]?.name === 'Chosen name.pdf' && fsa.writes[0]?.head === '%PDF-', 'Save as: PDF written to the chosen file');
+  check((await page.textContent('#docTitle')) === 'Chosen name.pdf', 'Save as: document takes the chosen name');
+  await page.click('#btnSave');
+  await page.waitForFunction(() => window.__fsa.writes.length === 2);
+  fsa = await page.evaluate(() => window.__fsa);
+  check(fsa.picks.length === 1 && fsa.writes[1]?.name === 'Chosen name.pdf', 'Save: writes back to the same file without a dialog');
+  await page.evaluate(() => {
+    window.showSaveFilePicker = async () => {
+      throw new DOMException('cancelled', 'AbortError');
+    };
+  });
+  await page.keyboard.press('Control+Shift+S');
+  await page.waitForTimeout(700);
+  fsa = await page.evaluate(() => window.__fsa);
+  check(fsa.writes.length === 2 && (await page.textContent('#docTitle')) === 'Chosen name.pdf', 'Save as cancelled: nothing written, name unchanged');
+}
 // 7b. Editing tools: whiteout + type over, shapes, undo, highlight, note, page ops.
 const ePage = await context.newPage();
 ePage.on('pageerror', (e) => errors.push(`[pageerror] ${e.message}`));

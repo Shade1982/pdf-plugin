@@ -47,6 +47,9 @@
   "saved": {
     "message": "Saved"
   },
+  "savedTo": {
+    "message": "Saved as $1"
+  },
   "preview": {
     "message": "Preview"
   },
@@ -66,7 +69,7 @@
     "message": "Save"
   },
   "tbSaveTitle": {
-    "message": "Save / download (Ctrl+S)"
+    "message": "Save (Ctrl+S) – Shift for Save as"
   },
   "tbPrint": {
     "message": "Print"
@@ -172,6 +175,9 @@
   },
   "menuOpenNative": {
     "message": "Open in browser's PDF viewer"
+  },
+  "menuSaveAs": {
+    "message": "Save as… (Ctrl+Shift+S)"
   },
   "menuSettings": {
     "message": "Settings…"

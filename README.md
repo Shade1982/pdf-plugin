@@ -22,7 +22,7 @@ tools the official Adobe extension lacks in the browser – most notably
 | **AI summary** | Uses the browser's built‑in AI (Edge/Chrome Prompt or Summarizer API) when available, otherwise any OpenAI‑compatible endpoint (OpenAI, Azure OpenAI, Ollama, LM Studio…) that you configure. Streams the result; copy as Markdown. |
 | **Print** | Prints the document *with* your filled fields, signatures and stamps, honouring mixed page sizes/orientations. |
 | **Languages** | English and Dutch (Nederlands). Follows the browser/OS language automatically, with a manual switch in Settings. Covers the UI, built‑in stamp texts (APPROVED → GOEDGEKEURD…), date formatting and the AI summary language. |
-| **Save** | Download a flattened copy – form values, text, check marks, signatures and stamps are burnt into the PDF so they show in any reader. |
+| **Save / Save as** | Desktop‑style saving: *Save as* opens the operating system's own dialog so you pick the folder and name; afterwards *Save* writes straight back to that file. Files opened through the Open dialog or dropped onto the viewer are overwritten in place. The saved copy is flattened – form values, text, check marks, signatures and stamps are burnt into the PDF so they show in any reader. |
 
 Rendering is done by [pdf.js](https://mozilla.github.io/pdf.js/); editing and
 merging by [pdf-lib](https://pdf-lib.js.org/). Everything runs locally in the
@@ -69,8 +69,15 @@ the workflow verifies the tag against the manifest and attaches the zip to a Git
 
 * **Toolbar** – *Open*, *Save*, *Print*, page/zoom controls, then the tools:
   *Select*, *Text*, *Check*, *Sign*, *Stamp*, and *Combine*, *Summary*, *Find*.
-  The `⋮` menu offers "Open in browser's PDF viewer", settings, and clearing
-  added items.
+  The `⋮` menu offers "Save as…", "Open in browser's PDF viewer", settings,
+  and clearing added items.
+* **Saving** – uses the File System Access API (Chrome/Edge 86+), so no
+  extra permission is needed and the file is created directly in the folder
+  you choose (it inherits that folder's access rights like any new file there;
+  the browser also applies its usual mark‑of‑the‑web). PDFs opened from a URL
+  or a `file://` link have no writable handle, so their first *Save* behaves
+  as *Save as*. Where the API is unavailable – e.g. the viewer embedded in a
+  web page's frame – *Save* falls back to a normal browser download.
 * **Placing items** – after choosing a signature or stamp the cursor shows a
   preview; click on the page to drop it. Drag to move, use the corner handle to
   resize, `Delete` or the ✕ to remove. Text boxes have A−/A+ font controls.
@@ -84,7 +91,8 @@ the workflow verifies the tag against the manifest and attaches the zip to a Git
   toolbar shows colour, fill, thickness and opacity for the active tool (or the
   selected item). Headers, footers and watermarks are locked items – remove them
   via the `⋮` menu.
-* **Shortcuts** – `Ctrl+O` open, `Ctrl+S` save, `Ctrl+P` print, `Ctrl+F` find,
+* **Shortcuts** – `Ctrl+O` open, `Ctrl+S` save, `Ctrl+Shift+S` save as, `Ctrl+P`
+  print, `Ctrl+F` find,
   `Ctrl +/−/0` zoom, `Ctrl+Z`/`Ctrl+Y` undo/redo. Tools: `V` select, `T` text,
   `W` whiteout, `B` black‑out, `R` rectangle, `E` ellipse, `L` line, `A` arrow,
   `P` pen, `H` highlight, `U` underline, `S` strikethrough, `N` note, `I` image.
