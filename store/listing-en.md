@@ -17,7 +17,7 @@ OPEN & READ
 FILL & SIGN
 • Fill in interactive form fields.
 • Add free text and check marks anywhere on the page.
-• Create your signature or initials by drawing (mouse, pen or touch), typing in a handwriting font, or uploading an image – and save them for reuse.
+• Create your signature or initials by drawing (mouse, pen or touch), typing in a handwriting font, or uploading an image – and save them for reuse, each at its own remembered size.
 
 DYNAMIC STAMPS
 • Built-in APPROVED, REJECTED, REVIEWED, RECEIVED, SIGNED, DRAFT, FINAL, CONFIDENTIAL and VOID.
@@ -25,7 +25,7 @@ DYNAMIC STAMPS
 • Create your own stamps with custom text, colour and border.
 
 EDIT
-• Whiteout & type over: drag across text to cover it and type the replacement.
+• Whiteout & type over: drag across text to cover it and type the replacement – in Helvetica, Times or Courier with bold, italic, underline, strikethrough and alignment.
 • Black-out boxes, rectangles, ellipses, lines, arrows, freehand pen, insert images; undo/redo.
 • Highlight, underline, strikethrough and sticky notes – saved as real PDF annotations that other readers show too.
 • Organise pages: reorder, rotate, delete, insert from another PDF, extract, crop.

@@ -17,7 +17,7 @@ OPENEN & LEZEN
 INVULLEN & ONDERTEKENEN
 • Vul interactieve formuliervelden in.
 • Plaats vrije tekst en vinkjes waar je wilt.
-• Maak je handtekening of initialen door te tekenen (muis, pen of touch), te typen in een handschriftlettertype of een afbeelding te uploaden – en bewaar ze voor later.
+• Maak je handtekening of initialen door te tekenen (muis, pen of touch), te typen in een handschriftlettertype of een afbeelding te uploaden – en bewaar ze voor later, elk met een eigen onthouden grootte.
 
 DYNAMISCHE STEMPELS
 • Standaard GOEDGEKEURD, AFGEKEURD, GECONTROLEERD, ONTVANGEN, ONDERTEKEND, CONCEPT, DEFINITIEF, VERTROUWELIJK en ONGELDIG.
@@ -25,7 +25,7 @@ DYNAMISCHE STEMPELS
 • Maak eigen stempels met eigen tekst, kleur en rand.
 
 BEWERKEN
-• Wit maken & overtypen: sleep over tekst om die af te dekken en typ de vervangende tekst.
+• Wit maken & overtypen: sleep over tekst om die af te dekken en typ de vervangende tekst – in Helvetica, Times of Courier, vet, cursief, onderstreept, doorgehaald en uitgelijnd.
 • Zwarte balken, rechthoeken, ellipsen, lijnen, pijlen, pen uit de vrije hand, afbeeldingen invoegen; ongedaan maken/opnieuw.
 • Markeren, onderstrepen, doorhalen en notities – opgeslagen als echte PDF-annotaties die andere lezers ook tonen.
 • Pagina's ordenen: volgorde wijzigen, draaien, verwijderen, invoegen uit een andere PDF, uitpakken, bijsnijden.
