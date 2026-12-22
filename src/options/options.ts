@@ -2,6 +2,7 @@ import { builtinProvider, customProvider } from '../ai/providers';
 import { $, el } from '../shared/dom';
 import { initI18n, localizeDom, t } from '../shared/i18n';
 import { isPdfHandlingMode, normalizeExclusion, sameExclusion } from '../shared/pdf-handling';
+import { placeSize, ptToMm } from '../shared/signature';
 import { getBuiltinStamps, renderStamp } from '../shared/stamps';
 import {
   getCustomStamps,
@@ -198,6 +199,7 @@ async function renderSignatures() {
       el('div', { class: 'saved-item', style: 'cursor:default' }, [
         el('img', { src: s.dataUrl, alt: s.name }),
         el('div', { class: 'name', text: `${s.name}${s.kind === 'initials' ? ` ${t('sigInitialsSuffix')}` : ''}` }),
+        el('div', { class: 'name muted', text: s.placeWidth === undefined ? t('sigSizeDefault') : t('sigWidthMm', Math.round(ptToMm(placeSize(s).width))) }),
         rm,
       ]),
     );

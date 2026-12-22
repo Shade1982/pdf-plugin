@@ -215,6 +215,30 @@ await page.mouse.move(b1.x + 700, b1.y + 500);
 await page.mouse.click(b1.x + 700, b1.y + 500);
 check((await page.locator('.overlay.image').count()) === 2, 'signature placed');
 
+// 6b. Remember a size for the saved signature and place it again at that size.
+check(await page.locator('#optSigSize').isVisible(), 'placed saved signature offers "use this size by default"');
+const placedSigPt = (await page.locator('.overlay.image.selected').evaluate((n) => n.getBoundingClientRect().width)) / (b1.width / 612);
+await page.click('#optSigSize');
+await page.waitForSelector('#toast:not(.hidden)');
+await page.click('#toolSign');
+await page.waitForSelector('dialog.dlg .saved-item');
+await page.click('dialog.dlg .saved-item');
+await page.waitForSelector('dialog.dlg .sig-size:not(.hidden)');
+const sigSlider = page.locator('dialog.dlg .sig-size input[type="range"]');
+check(Math.abs(Number(await sigSlider.inputValue()) - placedSigPt * 25.4 / 72) <= 1, `saved size row reflects the remembered width (${await sigSlider.inputValue()} mm vs ${(placedSigPt * 25.4 / 72).toFixed(1)})`);
+await sigSlider.fill('100');
+await page.waitForTimeout(200);
+check((await page.textContent('dialog.dlg .sig-size output')) === '100 mm wide', 'size slider updates the label');
+await page.screenshot({ path: resolve(outDir, 'viewer-signature-size.png') });
+await page.click('dialog.dlg .dlg-footer button.primary');
+await page.waitForSelector('dialog.dlg', { state: 'detached' });
+await page.mouse.click(b1.x + 400, b1.y + 650);
+await page.waitForTimeout(200);
+const newSigWidth = await page.locator('.overlay.image.selected').evaluate((n) => n.getBoundingClientRect().width);
+const expectedSigWidth = (100 * 72 / 25.4) * (b1.width / 612);
+check((await page.locator('.overlay.image').count()) === 3 && Math.abs(newSigWidth - expectedSigWidth) < 3, `signature re-placed at the remembered 100 mm (${newSigWidth.toFixed(1)} vs ${expectedSigWidth.toFixed(1)} px)`);
+await page.keyboard.press('Escape');
+
 // 7. Save → flattened download with form value + overlays.
 const [download] = await Promise.all([page.waitForEvent('download'), page.click('#btnSave')]);
 check(download.suggestedFilename() === 'test-edited.pdf', `download named ${download.suggestedFilename()}`);

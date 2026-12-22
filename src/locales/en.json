@@ -305,6 +305,33 @@
   "sigSavedHint": {
     "message": "Click a saved item, then Apply (or double-click)."
   },
+  "sigSizeOnPage": {
+    "message": "Size on page"
+  },
+  "sigWidthMm": {
+    "message": "$1 mm wide"
+  },
+  "sigSizeReset": {
+    "message": "Reset"
+  },
+  "sigSizePreview": {
+    "message": "Preview at 100% zoom. The size is remembered for this signature."
+  },
+  "sigSizeDefault": {
+    "message": "Default size"
+  },
+  "sigUseThisSize": {
+    "message": "Use this size by default"
+  },
+  "sigUseThisSizeHelp": {
+    "message": "Remember the current size for this saved signature"
+  },
+  "sigSizeSaved": {
+    "message": "Size remembered for this signature"
+  },
+  "sigSizeGone": {
+    "message": "This saved signature no longer exists"
+  },
   "sigDrawHint": {
     "message": "Draw your signature with the mouse, pen or finger."
   },

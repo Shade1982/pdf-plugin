@@ -6,6 +6,7 @@ import en from '../src/locales/en.json';
 import nl from '../src/locales/nl.json';
 import { getBuiltinStamps, resolveStampContent } from '../src/shared/stamps';
 import { hasPdfHeader } from '../src/shared/pdf-sniff';
+import { MAX_PLACE_WIDTH, MIN_PLACE_WIDTH, placeSize } from '../src/shared/signature';
 import { fileNameFromUrl, looksLikePdfUrl, parseFileParam } from '../src/shared/url';
 
 const d = new Date(2026, 11, 17, 15, 7); // 17 Dec 2026 15:07 local
@@ -118,5 +119,18 @@ describe('i18n', () => {
     expect(text).toMatch(/dec/i);
     setLanguage('en');
     expect(getBuiltinStamps().find((s) => s.id === 'approved')!.label).toBe('APPROVED');
+  });
+});
+
+describe('placeSize', () => {
+  it('caps unsized signatures at 200pt wide and keeps the aspect ratio', () => {
+    expect(placeSize({ width: 400, height: 100 })).toEqual({ width: 200, height: 50 });
+    expect(placeSize({ width: 120, height: 60 })).toEqual({ width: 120, height: 60 });
+  });
+
+  it('honours a saved width within the allowed range', () => {
+    expect(placeSize({ width: 400, height: 100, placeWidth: 300 })).toEqual({ width: 300, height: 75 });
+    expect(placeSize({ width: 400, height: 100, placeWidth: 1 }).width).toBe(MIN_PLACE_WIDTH);
+    expect(placeSize({ width: 400, height: 100, placeWidth: 9999 }).width).toBe(MAX_PLACE_WIDTH);
   });
 });

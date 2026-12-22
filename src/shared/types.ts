@@ -50,6 +50,8 @@ export interface SavedSignature {
   dataUrl: string;
   width: number;
   height: number;
+  /** Preferred width in points when placed on a page; see placeSize() in signature.ts. */
+  placeWidth?: number;
   createdAt: number;
 }
 
@@ -133,6 +135,8 @@ export interface Overlay {
   quads?: Array<{ x: number; y: number; w: number; h: number }>;
   /** Author for annotations (sticky notes). */
   author?: string;
+  /** Saved signature this image was placed from, so its size can be remembered. */
+  sourceId?: string;
   createdAt?: number;
 }
 

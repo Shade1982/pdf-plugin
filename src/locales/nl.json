@@ -305,6 +305,33 @@
   "sigSavedHint": {
     "message": "Klik op een opgeslagen item en kies Toepassen (of dubbelklik)."
   },
+  "sigSizeOnPage": {
+    "message": "Grootte op pagina"
+  },
+  "sigWidthMm": {
+    "message": "$1 mm breed"
+  },
+  "sigSizeReset": {
+    "message": "Herstellen"
+  },
+  "sigSizePreview": {
+    "message": "Voorbeeld bij 100% zoom. De grootte wordt voor deze handtekening onthouden."
+  },
+  "sigSizeDefault": {
+    "message": "Standaardgrootte"
+  },
+  "sigUseThisSize": {
+    "message": "Deze grootte standaard gebruiken"
+  },
+  "sigUseThisSizeHelp": {
+    "message": "Onthoud de huidige grootte voor deze opgeslagen handtekening"
+  },
+  "sigSizeSaved": {
+    "message": "Grootte onthouden voor deze handtekening"
+  },
+  "sigSizeGone": {
+    "message": "Deze opgeslagen handtekening bestaat niet meer"
+  },
   "sigDrawHint": {
     "message": "Teken je handtekening met de muis, pen of vinger."
   },

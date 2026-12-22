@@ -3,9 +3,11 @@ import { displayedSize, type PageBox, type Rect } from '../pdf/geometry';
 import { $, el } from '../shared/dom';
 import { isFontFamily, type TextAlign } from '../shared/fonts';
 import { t } from '../shared/i18n';
+import { updateSignature } from '../shared/storage';
 import type { Overlay, Point } from '../shared/types';
 import type { OverlayManager } from './overlays';
 import type { Tool, ToolController, ToolStyle } from './tools';
+import { toast } from './ui';
 
 const PALETTE = ['#d93025', '#1a73e8', '#1e8e3e', '#f9ab00', '#8430ce', '#000000', '#ffffff'];
 
@@ -18,6 +20,8 @@ interface OptionVisibility {
   font?: boolean;
   /** Font family, bold/italic/underline/strikethrough and alignment. */
   typography?: boolean;
+  /** "Use this size by default" for a placed saved signature. */
+  sigSize?: boolean;
   hint?: string;
 }
 
@@ -64,6 +68,7 @@ export class ToolOptionsBar {
     (Object.keys(STYLE_TOGGLES) as StyleToggle[]).map((k) => [k, $<HTMLButtonElement>(STYLE_TOGGLES[k])]),
   ) as Record<StyleToggle, HTMLButtonElement>;
   private aligns = [...this.root.querySelectorAll<HTMLButtonElement>('.opt-align [data-align]')];
+  private sigSize = $<HTMLButtonElement>('optSigSize');
   private label = $('toolOptionsLabel');
   private hint = $('toolOptionsHint');
   private editing: Overlay | null = null;
@@ -120,12 +125,21 @@ export class ToolOptionsBar {
         this.apply({ align });
       });
     }
+    this.sigSize.addEventListener('click', () => void this.rememberSignatureSize());
     overlays.onSelect = (ov) => this.showForOverlay(ov);
     // Keyboard shortcuts (Ctrl+B etc.) change the overlay directly; mirror them in the bar.
     overlays.onChange(() => {
       const live = this.editing && this.overlays.get(this.editing.id);
       if (live) this.showForOverlay(live);
     });
+  }
+
+  /** Stores the selected signature's current width as its default placement size. */
+  private async rememberSignatureSize() {
+    const ov = this.editing;
+    if (!ov?.sourceId) return;
+    const ok = await updateSignature(ov.sourceId, { placeWidth: Math.round(ov.w) });
+    toast(ok ? t('sigSizeSaved') : t('sigSizeGone'), ok ? 'info' : 'error');
   }
 
   private refocusEditor() {
@@ -175,6 +189,9 @@ export class ToolOptionsBar {
   showForTool(tool: Tool): void {
     this.tool = tool;
     this.editing = null;
+    // Switching back to Select (e.g. right after placing an image) keeps the selected item editable.
+    const selected = this.overlays.selected;
+    if (tool === 'select' && selected && !selected.locked) return this.showForOverlay(selected);
     const vis = TOOL_OPTIONS[tool];
     if (!vis) return this.root.classList.add('hidden');
     const dflt = MARKUP_DEFAULT_COLOR[tool];
@@ -206,7 +223,7 @@ export class ToolOptionsBar {
               : ov.kind === 'underline' || ov.kind === 'strikeout' || ov.kind === 'check'
                 ? { color: true }
                 : ov.kind === 'image'
-                  ? { opacity: true }
+                  ? { opacity: true, sigSize: !!ov.sourceId }
                   : {};
     this.label.textContent = t('selectedItem');
     this.render(vis, {
@@ -232,6 +249,7 @@ export class ToolOptionsBar {
     this.root.querySelector('.opt-opacity')!.classList.toggle('hidden', !vis.opacity);
     this.root.querySelector('.opt-font')!.classList.toggle('hidden', !vis.font);
     this.root.querySelectorAll('.opt-fontfamily, .opt-textstyle, .opt-align').forEach((n) => n.classList.toggle('hidden', !vis.typography));
+    this.sigSize.classList.toggle('hidden', !vis.sigSize);
     this.colors.querySelectorAll('button').forEach((b) => b.classList.toggle('active', b.title === style.color));
     this.custom.value = /^#[0-9a-f]{6}$/i.test(style.color) ? style.color : '#000000';
     this.fill.value = style.fill === null ? '' : [...this.fill.options].some((o) => o.value === style.fill) ? style.fill : 'same';
@@ -244,7 +262,7 @@ export class ToolOptionsBar {
     for (const key of Object.keys(this.toggles) as StyleToggle[]) this.toggles[key].setAttribute('aria-pressed', String(style[key]));
     this.aligns.forEach((b) => b.setAttribute('aria-pressed', String(b.dataset['align'] === style.align)));
     this.hint.textContent = vis.hint ? t(vis.hint) : '';
-    const anyVisible = vis.color || vis.fill || vis.stroke || vis.opacity || vis.font || vis.typography || vis.hint;
+    const anyVisible = vis.color || vis.fill || vis.stroke || vis.opacity || vis.font || vis.typography || vis.sigSize || vis.hint;
     this.root.classList.toggle('hidden', !anyVisible);
   }
 }

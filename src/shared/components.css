@@ -159,6 +159,35 @@ dialog.dlg .dlg-footer {
   line-height: 18px;
   border-radius: 10px;
 }
+.sig-size {
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+}
+.sig-size .row input[type="range"] {
+  flex: 1;
+}
+.sig-size output {
+  min-width: 48px;
+  font-variant-numeric: tabular-nums;
+}
+.sig-size .muted {
+  font-size: 12px;
+  margin: 8px 0 4px;
+}
+.sig-size-preview {
+  border: 1px dashed var(--border);
+  border-radius: 8px;
+  padding: 8px;
+  background: #fff;
+  overflow: auto;
+  min-height: 40px;
+  max-height: 180px;
+}
+.sig-size-preview img {
+  display: block;
+  max-width: none;
+}
 .color-row {
   display: flex;
   gap: 6px;

@@ -18,6 +18,26 @@ export interface SignatureImage {
   height: number;
 }
 
+/** Signatures are never placed wider than this unless the user chose a size. */
+export const DEFAULT_MAX_PLACE_WIDTH = 200;
+/** Range (points) for the per-signature size setting: roughly 1–14 cm. */
+export const MIN_PLACE_WIDTH = 28;
+export const MAX_PLACE_WIDTH = 400;
+
+export const ptToMm = (pt: number): number => (pt * 25.4) / 72;
+export const mmToPt = (mm: number): number => (mm * 72) / 25.4;
+
+/** Width used on the page when no size was saved: the image size, capped. */
+export function defaultPlaceWidth(image: { width: number }): number {
+  return Math.min(DEFAULT_MAX_PLACE_WIDTH, image.width);
+}
+
+/** Size (points) at which a signature is placed, honouring a saved preference. */
+export function placeSize(image: { width: number; height: number; placeWidth?: number }): { width: number; height: number } {
+  const width = image.placeWidth === undefined ? defaultPlaceWidth(image) : Math.max(MIN_PLACE_WIDTH, Math.min(MAX_PLACE_WIDTH, image.placeWidth));
+  return { width, height: image.width ? (width * image.height) / image.width : width };
+}
+
 /** Crops transparent margins. Returns a new canvas (or the input if empty). */
 export function trimCanvas(source: HTMLCanvasElement, padding = 6): HTMLCanvasElement {
   const ctx = source.getContext('2d')!;

@@ -67,6 +67,16 @@ export async function removeSignature(id: string): Promise<void> {
   await area().set({ [KEYS.signatures]: list });
 }
 
+/** Patches a saved signature; returns false when it no longer exists. */
+export async function updateSignature(id: string, patch: Partial<Omit<SavedSignature, 'id'>>): Promise<boolean> {
+  const list = await getSignatures();
+  const sig = list.find((s) => s.id === id);
+  if (!sig) return false;
+  Object.assign(sig, patch);
+  await area().set({ [KEYS.signatures]: list });
+  return true;
+}
+
 export async function getCustomStamps(): Promise<StampTemplate[]> {
   const data = await area().get(KEYS.customStamps);
   return (data[KEYS.customStamps] as StampTemplate[] | undefined) ?? [];

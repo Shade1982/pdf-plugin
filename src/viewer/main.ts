@@ -8,6 +8,7 @@ import { putHandoff, takeHandoff } from '../shared/handoff';
 import { initI18n, localizeDom, t } from '../shared/i18n';
 import { sendToBackground } from '../shared/messages';
 import { hasPdfHeader } from '../shared/pdf-sniff';
+import { placeSize } from '../shared/signature';
 import { getSettings } from '../shared/storage';
 import type { Overlay } from '../shared/types';
 import { fileNameFromUrl, parseFileParam, stripPdfExtension } from '../shared/url';
@@ -550,10 +551,9 @@ $('toolSign').addEventListener('click', async () => {
   if (!doc) return toast(t('openPdfFirst'), 'error');
   const choice = await openSignatureDialog('signature');
   if (!choice) return;
-  const { image } = choice;
-  const maxW = 200;
-  const k = Math.min(1, maxW / image.width);
-  tools.place({ dataUrl: image.dataUrl, width: image.width * k, height: image.height * k });
+  const { image, savedId, placeWidth } = choice;
+  const size = placeSize({ ...image, placeWidth });
+  tools.place({ dataUrl: image.dataUrl, ...size, sourceId: savedId });
   toast(t('placeSignature'));
 });
 $('toolStamp').addEventListener('click', async () => {

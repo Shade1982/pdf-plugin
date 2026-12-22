@@ -16,7 +16,7 @@ tools the official Adobe extension lacks in the browser – most notably
 | **Markup** | Highlight, underline and strikethrough by selecting text; sticky‑note comments. Saved as real PDF annotations, so they show up (and can be edited/removed) in Acrobat and other readers. |
 | **Pages** | Thumbnail organiser: drag to reorder, rotate, delete, insert pages from other PDFs, extract pages to a new document, crop a page. Your edits follow their pages. |
 | **Headers, footers, watermark** | Page numbers (`{page} / {pages}`), date, file name, your name in header/footer slots; diagonal text watermark. |
-| **Signature stamp** | Draw with mouse / pen / touch, type with a script font, or upload an image (white background removed automatically). Signatures can be saved and reused. |
+| **Signature stamp** | Draw with mouse / pen / touch, type with a script font, or upload an image (white background removed automatically). Signatures can be saved and reused, each with its own remembered size on the page. |
 | **Dynamic stamps** | Built‑in APPROVED, REJECTED, REVIEWED, RECEIVED, SIGNED, DRAFT, FINAL, CONFIDENTIAL, VOID. Dynamic stamps insert your name, the date/time and (optionally) a comment at the moment they are applied. Create unlimited custom stamps (text, colour, border, which dynamic fields to include); hide built‑ins you don't use. |
 | **Combine / merge** | Combine any number of PDFs, reorder them, pick page ranges (`1-3, 5, 8-`), and open or download the result. The currently open (edited) document can be included. |
 | **AI summary** | Uses the browser's built‑in AI (Edge/Chrome Prompt or Summarizer API) when available, otherwise any OpenAI‑compatible endpoint (OpenAI, Azure OpenAI, Ollama, LM Studio…) that you configure. Streams the result; copy as Markdown. |
@@ -80,7 +80,10 @@ the workflow verifies the tag against the manifest and attaches the zip to a Git
   web page's frame – *Save* falls back to a normal browser download.
 * **Placing items** – after choosing a signature or stamp the cursor shows a
   preview; click on the page to drop it. Drag to move, use the corner handle to
-  resize, `Delete` or the ✕ to remove. Text boxes have A−/A+ font controls;
+  resize, `Delete` or the ✕ to remove. A saved signature remembers its size:
+  resize it and click *Use this size by default* in the options bar, or set
+  *Size on page* in the signature dialog's *Saved* tab; it is placed at that size
+  from then on. Text boxes have A−/A+ font controls;
   font, bold/italic/underline/strikethrough (`Ctrl+B`/`I`/`U`) and alignment
   live in the options bar under the toolbar.
 * **Stamps** – set *Your name* and the date format in **Settings** so

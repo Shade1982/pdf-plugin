@@ -27,6 +27,8 @@ export interface PlacePayload {
   /** Size in points. */
   width: number;
   height: number;
+  /** Saved signature the image comes from, if any. */
+  sourceId?: string;
 }
 
 /** Appearance used for the next shape/markup created with a tool. */
@@ -235,8 +237,8 @@ export class ToolController {
       }
       case 'place': {
         if (!this.payload) return;
-        const { width, height, dataUrl } = this.payload;
-        this.overlays.add({ page: hit.page, kind: 'image', x: hit.x - width / 2, y: hit.y - height / 2, w: width, h: height, dataUrl, lockAspect: true, opacity: this.style.opacity });
+        const { width, height, dataUrl, sourceId } = this.payload;
+        this.overlays.add({ page: hit.page, kind: 'image', x: hit.x - width / 2, y: hit.y - height / 2, w: width, h: height, dataUrl, lockAspect: true, opacity: this.style.opacity, sourceId });
         this.setTool('select');
         return;
       }

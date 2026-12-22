@@ -1,11 +1,29 @@
-import { SIGNATURE_FONTS, canvasToSignature, ensureSignatureFonts, imageFileToSignature, renderTypedSignature, trimCanvas, type SignatureImage } from '../shared/signature';
+import {
+  MAX_PLACE_WIDTH,
+  MIN_PLACE_WIDTH,
+  SIGNATURE_FONTS,
+  canvasToSignature,
+  defaultPlaceWidth,
+  ensureSignatureFonts,
+  imageFileToSignature,
+  mmToPt,
+  placeSize,
+  ptToMm,
+  renderTypedSignature,
+  trimCanvas,
+  type SignatureImage,
+} from '../shared/signature';
 import { currentLocale, t } from '../shared/i18n';
-import { addSignature, getSignatures, removeSignature, uid } from '../shared/storage';
+import { addSignature, getSignatures, removeSignature, uid, updateSignature } from '../shared/storage';
 import type { SavedSignature, SignatureKind } from '../shared/types';
 import { el, openDialog, toast } from './ui';
 
 export interface SignatureChoice {
   image: SignatureImage;
+  /** Id of the saved signature this came from (or was just saved as), if any. */
+  savedId?: string;
+  /** Preferred width on the page in points; undefined = default. */
+  placeWidth?: number;
 }
 
 const INK_COLORS = ['#101828', '#1a3fa8', '#0b6b3a', '#8b1d1d'];
@@ -29,6 +47,7 @@ export async function openSignatureDialog(kind: SignatureKind = 'signature'): Pr
   );
 
   let currentImage: SignatureImage | null = null;
+  let currentSaved: SavedSignature | null = null;
   let activeId = tabDefs[0]!.id;
   const saveCheck = el('input', { type: 'checkbox', checked: true });
   const nameInput = el('input', { type: 'text', placeholder: kind === 'initials' ? t('sigInitialsNamePlaceholder') : t('sigNamePlaceholder'), style: 'width:180px' });
@@ -63,6 +82,11 @@ export async function openSignatureDialog(kind: SignatureKind = 'signature'): Pr
 
   apply.addEventListener('click', async () => {
     if (!currentImage) return;
+    if (activeId === 'saved' && currentSaved) {
+      h.close({ image: currentImage, savedId: currentSaved.id, placeWidth: currentSaved.placeWidth });
+      return;
+    }
+    let savedId: string | undefined;
     if (activeId !== 'saved' && saveCheck.checked) {
       const sig: SavedSignature = {
         id: uid(),
@@ -74,14 +98,56 @@ export async function openSignatureDialog(kind: SignatureKind = 'signature'): Pr
         createdAt: Date.now(),
       };
       await addSignature(sig);
+      savedId = sig.id;
       toast(t('sigSaved'));
     }
-    h.close({ image: currentImage });
+    h.close({ image: currentImage, savedId });
   });
 
   // ---------- Saved ----------
   function buildSaved(): HTMLElement {
+    currentSaved = null;
     const grid = el('div', { class: 'saved-grid' });
+    // Size on page: slider in mm, preview at 100 % zoom, persisted per signature.
+    const slider = el('input', { type: 'range', min: Math.round(ptToMm(MIN_PLACE_WIDTH)), max: Math.round(ptToMm(MAX_PLACE_WIDTH)), step: 1 });
+    const out = el('output');
+    const reset = el('button', { text: t('sigSizeReset') });
+    const previewImg = el('img', { alt: '' });
+    const preview = el('div', { class: 'sig-size-preview' }, [previewImg]);
+    const sizeRow = el('div', { class: 'sig-size hidden' }, [
+      el('div', { class: 'row' }, [el('span', { text: t('sigSizeOnPage') }), slider, out, reset]),
+      el('p', { class: 'muted', text: t('sigSizePreview') }),
+      preview,
+    ]);
+    const renderSize = () => {
+      if (!currentSaved) return;
+      const { width } = placeSize(currentSaved);
+      const mm = Math.round(ptToMm(width));
+      slider.value = String(mm);
+      out.textContent = t('sigWidthMm', mm);
+      reset.disabled = currentSaved.placeWidth === undefined;
+      previewImg.src = currentSaved.dataUrl;
+      previewImg.style.width = `${(width * 96) / 72}px`;
+    };
+    const persist = async (placeWidth: number | undefined) => {
+      if (!currentSaved) return;
+      currentSaved.placeWidth = placeWidth;
+      await updateSignature(currentSaved.id, { placeWidth });
+      renderSize();
+    };
+    slider.addEventListener('input', () => {
+      if (!currentSaved) return;
+      const width = mmToPt(Number(slider.value));
+      out.textContent = t('sigWidthMm', Number(slider.value));
+      previewImg.style.width = `${(width * 96) / 72}px`;
+    });
+    slider.addEventListener('change', () => {
+      const width = Math.round(mmToPt(Number(slider.value)));
+      // Snapping back onto the default keeps the signature on "default size".
+      void persist(currentSaved && Math.abs(width - defaultPlaceWidth(currentSaved)) < 1 ? undefined : width);
+    });
+    reset.addEventListener('click', () => void persist(undefined));
+
     for (const s of saved) {
       const item = el('div', { class: 'saved-item', title: s.name }, [
         el('img', { src: s.dataUrl, alt: s.name }),
@@ -92,18 +158,29 @@ export async function openSignatureDialog(kind: SignatureKind = 'signature'): Pr
         e.stopPropagation();
         await removeSignature(s.id);
         item.remove();
+        if (currentSaved === s) {
+          currentSaved = null;
+          setImage(null);
+          sizeRow.classList.add('hidden');
+        }
       });
       item.append(rm);
       item.addEventListener('click', () => {
-        grid.querySelectorAll('.saved-item').forEach((n) => n.classList.remove('selected'));
+        grid.querySelectorAll<HTMLElement>('.saved-item').forEach((n) => {
+          n.classList.remove('selected');
+          n.style.borderColor = '';
+        });
         item.classList.add('selected');
         item.style.borderColor = 'var(--primary)';
+        currentSaved = s;
         setImage({ dataUrl: s.dataUrl, width: s.width, height: s.height });
+        sizeRow.classList.remove('hidden');
+        renderSize();
       });
-      item.addEventListener('dblclick', () => h.close({ image: { dataUrl: s.dataUrl, width: s.width, height: s.height } }));
+      item.addEventListener('dblclick', () => h.close({ image: { dataUrl: s.dataUrl, width: s.width, height: s.height }, savedId: s.id, placeWidth: s.placeWidth }));
       grid.append(item);
     }
-    return el('div', {}, [el('p', { class: 'muted', text: t('sigSavedHint') }), grid]);
+    return el('div', {}, [el('p', { class: 'muted', text: t('sigSavedHint') }), grid, sizeRow]);
   }
 
   // ---------- Draw ----------
