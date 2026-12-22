@@ -1,6 +1,7 @@
 import type { PDFViewer } from './pdfjs';
 import { clampRectToPage, displayedSize, type PageBox, type Rect } from '../pdf/geometry';
 import { defaultMarkupColor } from '../pdf/edit';
+import { cssFont, cssFontFamily, cssTextDecoration } from '../shared/fonts';
 import { t } from '../shared/i18n';
 import { uid } from '../shared/storage';
 import type { Overlay, OverlayKind } from '../shared/types';
@@ -14,6 +15,12 @@ interface HistoryEntry {
 }
 
 const MAX_HISTORY = 100;
+
+/** Overlay fields that change how typed text is laid out (box must be re-measured). */
+const TEXT_LAYOUT_KEYS: ReadonlyArray<keyof Overlay> = ['fontSize', 'fontFamily', 'bold', 'italic'];
+
+/** Ctrl/Cmd shortcuts available while typing in a text overlay. */
+const TEXT_SHORTCUTS: Record<string, 'bold' | 'italic' | 'underline'> = { b: 'bold', i: 'italic', u: 'underline' };
 
 /** Holds every element the user added on top of the document and renders them per page. */
 export class OverlayManager {
@@ -231,6 +238,8 @@ export class OverlayManager {
       if ('color' in patch || 'fill' in patch || 'strokeWidth' in patch || 'opacity' in patch || 'points' in patch || 'text' in patch) {
         node.replaceWith(this.createNode(ov));
       } else this.applyGeometry(node, ov);
+      const ta = this.nodeFor(id)?.querySelector('textarea');
+      if (ov.kind === 'text' && ta && TEXT_LAYOUT_KEYS.some((k) => k in patch)) this.autoSizeText(ov, ta);
     }
     if (opts.history !== false) this.record([before], [ov]);
     this.emit();
@@ -314,7 +323,14 @@ export class OverlayManager {
     node.style.transform = ov.rotation ? `rotate(${ov.rotation}deg)` : '';
     if (ov.kind === 'text') {
       const ta = node.querySelector('textarea');
-      if (ta) ta.style.fontSize = `calc(${s} * ${ov.fontSize ?? 12}px)`;
+      if (ta) {
+        ta.style.fontSize = `calc(${s} * ${ov.fontSize ?? 12}px)`;
+        ta.style.fontFamily = cssFontFamily(ov.fontFamily);
+        ta.style.fontWeight = ov.bold ? 'bold' : 'normal';
+        ta.style.fontStyle = ov.italic ? 'italic' : 'normal';
+        ta.style.textDecoration = cssTextDecoration(ov);
+        ta.style.textAlign = ov.align ?? 'left';
+      }
       node.style.color = ov.color ?? '#000';
     }
     if (ov.kind === 'check') node.style.color = ov.color ?? '#000';
@@ -390,6 +406,13 @@ export class OverlayManager {
     ta.addEventListener('blur', () => {
       if (before && before.text !== ov.text) this.record([before], [ov]);
       before = null;
+    });
+    ta.addEventListener('keydown', (e) => {
+      if (!(e.ctrlKey || e.metaKey) || e.altKey || ov.locked) return;
+      const key = TEXT_SHORTCUTS[e.key.toLowerCase()];
+      if (!key) return;
+      e.preventDefault();
+      this.update(ov.id, { [key]: !ov[key] });
     });
     ta.addEventListener('pointerdown', (e) => e.stopPropagation());
     node.append(ta);
@@ -520,7 +543,7 @@ export class OverlayManager {
     const size = ov.fontSize ?? 12;
     const lines = (ov.text ?? '').split('\n');
     const canvas = document.createElement('canvas').getContext('2d')!;
-    canvas.font = `${size}px Helvetica, Arial, sans-serif`;
+    canvas.font = cssFont(ov);
     const widest = Math.max(40, ...lines.map((l) => canvas.measureText(l || ' ').width)) + 8;
     const h = Math.max(1, lines.length) * size * 1.2 + 4;
     const box = this.pageBox(ov.page);

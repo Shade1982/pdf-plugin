@@ -1,4 +1,5 @@
 import { defaultMarkupColor } from '../pdf/edit';
+import { DEFAULT_FONT_FAMILY, type TextStyle } from '../shared/fonts';
 import type { Overlay, OverlayKind, Point } from '../shared/types';
 import type { OverlayManager } from './overlays';
 import { el } from './ui';
@@ -29,12 +30,17 @@ export interface PlacePayload {
 }
 
 /** Appearance used for the next shape/markup created with a tool. */
-export interface ToolStyle {
+export interface ToolStyle extends Required<TextStyle> {
   color: string;
   fill: string | null;
   strokeWidth: number;
   opacity: number;
-  fontSize: number;
+}
+
+/** Only the typography part of the style, for seeding a text overlay. */
+export function textStyleOf(style: ToolStyle): Required<Omit<TextStyle, 'fontSize'>> {
+  const { fontFamily, bold, italic, underline, strike, align } = style;
+  return { fontFamily, bold, italic, underline, strike, align };
 }
 
 const DRAG_TOOLS: ReadonlySet<Tool> = new Set(['whiteout', 'blackout', 'rect', 'ellipse', 'line', 'arrow', 'ink', 'crop']);
@@ -46,7 +52,19 @@ export class ToolController {
   private payload: PlacePayload | null = null;
   private ghost: HTMLElement | null = null;
   private onToolChange: (tool: Tool) => void;
-  style: ToolStyle = { color: '#d93025', fill: null, strokeWidth: 2, opacity: 1, fontSize: 12 };
+  style: ToolStyle = {
+    color: '#d93025',
+    fill: null,
+    strokeWidth: 2,
+    opacity: 1,
+    fontSize: 12,
+    fontFamily: DEFAULT_FONT_FAMILY,
+    bold: false,
+    italic: false,
+    underline: false,
+    strike: false,
+    align: 'left',
+  };
   author = '';
   /** Called with the displayed-frame rect when the crop tool finishes a drag. */
   onCrop?: (page: number, rect: { x: number; y: number; w: number; h: number }) => void;
@@ -188,7 +206,18 @@ export class ToolController {
       case 'text': {
         const fontSize = this.style.fontSize;
         this.overlays.add(
-          { page: hit.page, kind: 'text', x: hit.x, y: hit.y - fontSize * 0.7, w: 120, h: fontSize * 1.2 + 4, text: '', fontSize, color: this.style.color },
+          {
+            page: hit.page,
+            kind: 'text',
+            x: hit.x,
+            y: hit.y - fontSize * 0.7,
+            w: 120,
+            h: fontSize * 1.2 + 4,
+            text: '',
+            fontSize,
+            color: this.style.color,
+            ...textStyleOf(this.style),
+          },
           { focus: true },
         );
         return;
@@ -284,10 +313,11 @@ export class ToolController {
         const isWhite = tool === 'whiteout';
         this.overlays.add({ page, kind: 'rect', x: r.x, y: r.y, w: r.w, h: r.h, fill: isWhite ? '#ffffff' : '#000000', strokeWidth: 0 }, { select: false });
         if (isWhite) {
-          // "Replace text": open a text box sized to the covered area, in a matching font size.
+          // "Replace text": open a text box sized to the covered area, in a matching font size
+          // and the typography chosen in the options bar.
           const fontSize = Math.max(6, Math.min(72, Math.round(r.h * 0.72)));
           this.overlays.add(
-            { page, kind: 'text', x: r.x, y: r.y, w: r.w, h: r.h, text: '', fontSize, color: '#000000' },
+            { page, kind: 'text', x: r.x, y: r.y, w: r.w, h: r.h, text: '', fontSize, color, ...textStyleOf(this.style) },
             { focus: true },
           );
         }

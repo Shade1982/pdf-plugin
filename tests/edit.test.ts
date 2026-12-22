@@ -1,6 +1,6 @@
-import { PDFArray, PDFDict, PDFDocument, PDFHexString, PDFName, StandardFonts } from 'pdf-lib';
+import { PDFArray, PDFDict, PDFDocument, PDFHexString, PDFName, PDFRawStream, StandardFonts, decodePDFRawStream } from 'pdf-lib';
 import { describe, expect, it } from 'vitest';
-import { applyPageOps, extractPages, flattenOverlays, insertPages, mergePdfs, pdfPageCount } from '../src/pdf/edit';
+import { applyPageOps, extractPages, flattenOverlays, insertPages, mergePdfs, pdfPageCount, standardFontFor } from '../src/pdf/edit';
 
 // 1x1 transparent PNG
 const PNG =
@@ -55,7 +55,7 @@ describe('flattenOverlays', () => {
     expect(content.length).toBeGreaterThan(0);
   });
 
-  it('uses the raster fallback for text Helvetica cannot encode', async () => {
+  it('uses the raster fallback for text the standard fonts cannot encode', async () => {
     const src = await makePdf([{ w: 612, h: 792 }]);
     let called = 0;
     const out = await flattenOverlays(
@@ -66,7 +66,63 @@ describe('flattenOverlays', () => {
     expect(called).toBe(1);
     expect((await PDFDocument.load(out)).getPageCount()).toBe(1);
   });
+
+  it('picks the standard font matching family, bold and italic', async () => {
+    const src = await makePdf([{ w: 300, h: 300 }]);
+    const out = await flattenOverlays(src, [
+      { id: '1', page: 1, kind: 'text', x: 10, y: 10, w: 200, h: 20, text: 'a', fontFamily: 'times', bold: true },
+      { id: '2', page: 1, kind: 'text', x: 10, y: 40, w: 200, h: 20, text: 'b', fontFamily: 'courier', italic: true },
+      { id: '3', page: 1, kind: 'text', x: 10, y: 70, w: 200, h: 20, text: 'c', bold: true, italic: true },
+      { id: '4', page: 1, kind: 'text', x: 10, y: 100, w: 200, h: 20, text: 'd' },
+    ]);
+    const doc = await PDFDocument.load(out);
+    const fonts = doc.context
+      .enumerateIndirectObjects()
+      .map(([, obj]) => obj)
+      .filter((obj): obj is PDFDict => obj instanceof PDFDict && obj.has(PDFName.of('BaseFont')))
+      .map((d) => String(d.get(PDFName.of('BaseFont'))));
+    expect(fonts).toEqual(expect.arrayContaining(['/Times-Bold', '/Courier-Oblique', '/Helvetica-BoldOblique', '/Helvetica']));
+    expect(standardFontFor({})).toBe(StandardFonts.Helvetica);
+    expect(standardFontFor({ fontFamily: 'times', italic: true })).toBe(StandardFonts.TimesRomanItalic);
+  });
+
+  it('aligns lines inside the box and draws underline/strikethrough rules', async () => {
+    const src = await makePdf([{ w: 300, h: 300 }]);
+    const box = { page: 1, kind: 'text' as const, x: 10, y: 10, w: 200, h: 20, text: 'Hi', fontSize: 12 };
+    const out = await flattenOverlays(src, [
+      { id: 'l', ...box, align: 'left' },
+      { id: 'c', ...box, y: 40, align: 'center' },
+      { id: 'r', ...box, y: 70, align: 'right', underline: true, strike: true },
+    ]);
+    const doc = await PDFDocument.load(out);
+    const content = pageContent(doc, 0);
+    // The first Tm belongs to the page label drawn by makePdf.
+    const xs = [...content.matchAll(/1 0 0 1 ([\d.]+) [\d.]+ Tm/g)].map((m) => Number(m[1])).slice(1);
+    expect(xs).toHaveLength(3);
+    const [left, center, right] = xs as [number, number, number];
+    const textWidth = 210 - 2 - right;
+    expect(left).toBe(12);
+    expect(center).toBeCloseTo(10 + (200 - textWidth) / 2, 3);
+    expect(right).toBeLessThan(210 - 2);
+    // Two rules (underline + strikethrough) spanning the right-aligned text.
+    const rules = [...content.matchAll(/([\d.]+) ([\d.]+) m\n\1 \2 m\n([\d.]+) [\d.]+ l\nS/g)];
+    expect(rules).toHaveLength(2);
+    for (const r of rules) {
+      expect(Number(r[1])).toBeCloseTo(right, 3);
+      expect(Number(r[3])).toBeCloseTo(208, 3);
+    }
+  });
 });
+
+/** Decoded, concatenated content stream(s) of a page. */
+function pageContent(doc: PDFDocument, pageIndex: number): string {
+  const contents = doc.getPage(pageIndex).node.Contents();
+  const refs = contents instanceof PDFArray ? contents.asArray() : contents ? [contents] : [];
+  return refs
+    .map((ref) => doc.context.lookup(ref) as PDFRawStream)
+    .map((s) => new TextDecoder().decode(decodePDFRawStream(s).decode()))
+    .join('\n');
+}
 
 describe('shapes and annotations', () => {
   it('burns shapes into the content stream and writes markup/notes as annotations', async () => {

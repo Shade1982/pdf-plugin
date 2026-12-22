@@ -1,3 +1,4 @@
+import type { FontFamily, TextAlign } from './fonts';
 import type { PdfHandlingMode, SiteExclusion } from './pdf-handling';
 
 export type AiProviderPreference = 'auto' | 'builtin' | 'custom';
@@ -104,6 +105,13 @@ export interface Overlay {
   dataUrl?: string;
   text?: string;
   fontSize?: number;
+  /** Typed text: standard-14 family (default Helvetica) and styling. */
+  fontFamily?: FontFamily;
+  bold?: boolean;
+  italic?: boolean;
+  underline?: boolean;
+  strike?: boolean;
+  align?: TextAlign;
   /** Text / stroke colour (CSS hex). */
   color?: string;
   /** Fill colour for shapes (CSS hex); undefined = no fill. */

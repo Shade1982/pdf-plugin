@@ -121,6 +121,30 @@
       <label class="opt opt-font"><span data-i18n="optFontSize">Size</span>
         <input type="number" id="optFontSize" min="6" max="96" value="12" />
       </label>
+      <label class="opt opt-fontfamily"><span data-i18n="optFont">Font</span>
+        <select id="optFontFamily">
+          <option value="helvetica" style="font-family: Helvetica, Arial, sans-serif">Helvetica</option>
+          <option value="times" style="font-family: 'Times New Roman', Times, serif">Times</option>
+          <option value="courier" style="font-family: 'Courier New', Courier, monospace">Courier</option>
+        </select>
+      </label>
+      <span class="opt opt-textstyle toggle-group" role="group" data-i18n-title="optTextStyle">
+        <button type="button" id="optBold" class="toggle" data-i18n-title="optBold" aria-pressed="false"><b>B</b></button>
+        <button type="button" id="optItalic" class="toggle" data-i18n-title="optItalic" aria-pressed="false"><i>I</i></button>
+        <button type="button" id="optUnderline" class="toggle" data-i18n-title="optUnderline" aria-pressed="false"><u>U</u></button>
+        <button type="button" id="optStrike" class="toggle" data-i18n-title="optStrike" aria-pressed="false"><s>S</s></button>
+      </span>
+      <span class="opt opt-align toggle-group" role="radiogroup" data-i18n-title="optAlign">
+        <button type="button" class="toggle" data-align="left" data-i18n-title="alignLeft" aria-pressed="false">
+          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 3h12M2 6.5h8M2 10h12M2 13.5h8"/></svg>
+        </button>
+        <button type="button" class="toggle" data-align="center" data-i18n-title="alignCenter" aria-pressed="false">
+          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 3h12M4 6.5h8M2 10h12M4 13.5h8"/></svg>
+        </button>
+        <button type="button" class="toggle" data-align="right" data-i18n-title="alignRight" aria-pressed="false">
+          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 3h12M6 6.5h8M2 10h12M6 13.5h8"/></svg>
+        </button>
+      </span>
       <span id="toolOptionsHint" class="toolOptions-hint muted"></span>
     </div>
 

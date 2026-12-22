@@ -1,8 +1,9 @@
 import 'pdfjs-dist/web/pdf_viewer.css';
 import type { PDFDocumentProxy } from 'pdfjs-dist';
-import { applyPageOps, extractPages, flattenOverlays, insertPages, pdfPageCount, type PageOp } from '../pdf/edit';
+import { applyPageOps, extractPages, flattenOverlays, insertPages, pdfPageCount, TEXT_PAD, type PageOp } from '../pdf/edit';
 import type { PageBox } from '../pdf/geometry';
 import { $, el } from '../shared/dom';
+import { alignOffset, cssFont } from '../shared/fonts';
 import { putHandoff, takeHandoff } from '../shared/handoff';
 import { initI18n, localizeDom, t } from '../shared/i18n';
 import { sendToBackground } from '../shared/messages';
@@ -310,15 +311,26 @@ async function exportBytes(): Promise<Uint8Array> {
 
 async function rasterizeTextOverlay(ov: Overlay): Promise<string> {
   const scale = 4;
+  const size = ov.fontSize ?? 12;
   const canvas = el('canvas');
   canvas.width = Math.ceil(ov.w * scale);
   canvas.height = Math.ceil(ov.h * scale);
   const ctx = canvas.getContext('2d')!;
   ctx.scale(scale, scale);
-  ctx.font = `${ov.fontSize ?? 12}px Helvetica, Arial, sans-serif`;
+  ctx.font = cssFont(ov);
   ctx.fillStyle = ov.color ?? '#000';
-  ctx.textBaseline = 'top';
-  (ov.text ?? '').split('\n').forEach((line, i) => ctx.fillText(line, 2, 2 + i * (ov.fontSize ?? 12) * 1.2));
+  ctx.textBaseline = 'alphabetic';
+  const rule = Math.max(0.5, size * 0.06);
+  (ov.text ?? '').split('\n').forEach((line, i) => {
+    const width = ctx.measureText(line).width;
+    const x = alignOffset(ov.align, ov.w, width, TEXT_PAD);
+    const baseline = size * 0.95 + i * size * 1.2;
+    ctx.fillText(line, x, baseline);
+    if (!line) return;
+    // Canvas has no text-decoration; mirror the rules drawn by the PDF exporter.
+    if (ov.underline) ctx.fillRect(x, baseline + size * 0.12 - rule / 2, width, rule);
+    if (ov.strike) ctx.fillRect(x, baseline - size * 0.28 - rule / 2, width, rule);
+  });
   return canvas.toDataURL('image/png');
 }
 

@@ -31,14 +31,30 @@ import {
   type RGB,
 } from 'pdf-lib';
 import { ANNOTATION_KINDS, SHAPE_KINDS, type Overlay, type Point } from '../shared/types';
+import { alignOffset, type FontFamily } from '../shared/fonts';
 import { displayedRectToPdf, normalizeRotation, type PageBox, type Rect } from './geometry';
 
 export interface FlattenOptions {
-  /** Fallback used when text can't be encoded in Helvetica (e.g. non-Latin). */
+  /** Fallback used when text can't be encoded in the standard fonts (e.g. non-Latin). */
   rasterizeText?: (overlay: Overlay) => Promise<string>;
   /** Write highlight/underline/strikeout/note as PDF annotations (default) instead of burning them in. */
   annotations?: boolean;
 }
+
+const STANDARD_FONTS: Record<FontFamily, [regular: StandardFonts, bold: StandardFonts, italic: StandardFonts, boldItalic: StandardFonts]> = {
+  helvetica: [StandardFonts.Helvetica, StandardFonts.HelveticaBold, StandardFonts.HelveticaOblique, StandardFonts.HelveticaBoldOblique],
+  times: [StandardFonts.TimesRoman, StandardFonts.TimesRomanBold, StandardFonts.TimesRomanItalic, StandardFonts.TimesRomanBoldItalic],
+  courier: [StandardFonts.Courier, StandardFonts.CourierBold, StandardFonts.CourierOblique, StandardFonts.CourierBoldOblique],
+};
+
+/** The standard-14 font matching a text overlay's family and bold/italic flags. */
+export function standardFontFor(ov: Pick<Overlay, 'fontFamily' | 'bold' | 'italic'>): StandardFonts {
+  const variants = STANDARD_FONTS[ov.fontFamily ?? 'helvetica'] ?? STANDARD_FONTS.helvetica;
+  return variants[(ov.bold ? 1 : 0) + (ov.italic ? 2 : 0)]!;
+}
+
+/** Horizontal padding (points) between the text box edge and the text. */
+export const TEXT_PAD = 2;
 
 export function hexToRgb(hex: string | undefined): RGB {
   const m = /^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(hex ?? '');
@@ -344,7 +360,12 @@ export async function flattenOverlays(
   const doc = await PDFDocument.load(pdfBytes, { ignoreEncryption: true, updateMetadata: false });
   const pages = doc.getPages();
   const imageCache = new Map<string, PDFImage>();
-  let helvetica: PDFFont | null = null;
+  const fontCache = new Map<StandardFonts, PDFFont>();
+  const fontFor = async (name: StandardFonts) => {
+    let f = fontCache.get(name);
+    if (!f) fontCache.set(name, (f = await doc.embedFont(name)));
+    return f;
+  };
 
   for (const ov of overlays) {
     const page = pages[ov.page - 1];
@@ -404,12 +425,12 @@ export async function flattenOverlays(
     }
 
     if (ov.kind === 'text' && ov.text) {
-      helvetica ??= await doc.embedFont(StandardFonts.Helvetica);
+      const font = await fontFor(standardFontFor(ov));
       const size = ov.fontSize ?? 12;
       const lines = ov.text.split('\n');
       let canEncode = true;
       try {
-        for (const l of lines) helvetica.encodeText(l);
+        for (const l of lines) font.encodeText(l);
       } catch {
         canEncode = false;
       }
@@ -423,19 +444,24 @@ export async function flattenOverlays(
       }
       const lineHeight = size * 1.2;
       const color = hexToRgb(ov.color);
+      // Local (unrotated) box coordinates → page coordinates.
+      const tx = (lx: number, ly: number) => ({
+        x: anchor.x + lx * Math.cos(rad) - ly * Math.sin(rad),
+        y: anchor.y + lx * Math.sin(rad) + ly * Math.cos(rad),
+      });
+      const ruleThickness = Math.max(0.5, size * 0.06);
       lines.forEach((line, i) => {
-        const localX = 2;
+        const width = font.widthOfTextAtSize(line, size);
+        const localX = alignOffset(ov.align, place.width, width, TEXT_PAD);
         const localY = place.height - size * 0.95 - i * lineHeight;
         if (localY < -size) return;
-        page.drawText(line, {
-          x: anchor.x + localX * Math.cos(rad) - localY * Math.sin(rad),
-          y: anchor.y + localX * Math.sin(rad) + localY * Math.cos(rad),
-          size,
-          font: helvetica!,
-          color,
-          rotate,
-          opacity,
-        });
+        page.drawText(line, { ...tx(localX, localY), size, font, color, rotate, opacity });
+        if (!line || !(ov.underline || ov.strike)) return;
+        // Text decorations are not part of the glyphs, so draw them as rules.
+        const rules = [ov.underline && localY - size * 0.12, ov.strike && localY + size * 0.28].filter((y): y is number => typeof y === 'number');
+        for (const ry of rules) {
+          page.drawLine({ start: tx(localX, ry), end: tx(localX + width, ry), thickness: ruleThickness, color, opacity });
+        }
       });
     }
   }

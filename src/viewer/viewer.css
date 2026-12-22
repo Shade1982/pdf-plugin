@@ -576,6 +576,55 @@ body.drag-over #viewerContainer {
   border-radius: 50%;
   background: none;
 }
+.toolOptions select {
+  padding: 2px 4px;
+  font-size: 12px;
+}
+.toolOptions .toggle-group {
+  gap: 0;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  overflow: hidden;
+}
+.toolOptions .toggle {
+  width: 26px;
+  height: 24px;
+  padding: 0;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  color: inherit;
+  font-size: 13px;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+.toolOptions .toggle + .toggle {
+  border-left: 1px solid var(--border);
+}
+.toolOptions .toggle:hover {
+  background: color-mix(in srgb, var(--primary) 8%, transparent);
+}
+.toolOptions .toggle[aria-pressed="true"] {
+  background: color-mix(in srgb, var(--primary) 18%, transparent);
+  color: var(--primary);
+}
+.toolOptions .toggle b,
+.toolOptions .toggle i,
+.toolOptions .toggle u,
+.toolOptions .toggle s {
+  font-family: Georgia, "Times New Roman", serif;
+}
+.toolOptions .toggle svg {
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+}
 .toolOptions-hint {
   margin-left: auto;
 }

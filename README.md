@@ -12,7 +12,7 @@ tools the official Adobe extension lacks in the browser – most notably
 | --- | --- |
 | **Open & read PDFs** | Clicking any `.pdf` link (or a URL that serves `application/pdf`) opens it in PDF Studio. Also open local files, drag & drop, or use the toolbar popup. Zoom, rotate, page navigation, text selection and full‑text search. |
 | **Fill & Sign** | Interactive AcroForm fields are editable. Add free text and check marks anywhere. Place signatures or initials. |
-| **Edit** | **Whiteout & type over** – drag over existing text to cover it and type replacement text in a matching size (the practical equivalent of Acrobat's "Edit text"). Black‑out boxes, rectangles, ellipses, lines, arrows, freehand pen, insert images. Colour/fill/thickness/opacity options, undo/redo (`Ctrl+Z`/`Y`), single‑key tool shortcuts. |
+| **Edit** | **Whiteout & type over** – drag over existing text to cover it and type replacement text in a matching size (the practical equivalent of Acrobat's "Edit text"). Typed text can use Helvetica, Times or Courier with bold, italic, underline, strikethrough and left/centre/right alignment. Black‑out boxes, rectangles, ellipses, lines, arrows, freehand pen, insert images. Colour/fill/thickness/opacity options, undo/redo (`Ctrl+Z`/`Y`), single‑key tool shortcuts. |
 | **Markup** | Highlight, underline and strikethrough by selecting text; sticky‑note comments. Saved as real PDF annotations, so they show up (and can be edited/removed) in Acrobat and other readers. |
 | **Pages** | Thumbnail organiser: drag to reorder, rotate, delete, insert pages from other PDFs, extract pages to a new document, crop a page. Your edits follow their pages. |
 | **Headers, footers, watermark** | Page numbers (`{page} / {pages}`), date, file name, your name in header/footer slots; diagonal text watermark. |
@@ -80,7 +80,9 @@ the workflow verifies the tag against the manifest and attaches the zip to a Git
   web page's frame – *Save* falls back to a normal browser download.
 * **Placing items** – after choosing a signature or stamp the cursor shows a
   preview; click on the page to drop it. Drag to move, use the corner handle to
-  resize, `Delete` or the ✕ to remove. Text boxes have A−/A+ font controls.
+  resize, `Delete` or the ✕ to remove. Text boxes have A−/A+ font controls;
+  font, bold/italic/underline/strikethrough (`Ctrl+B`/`I`/`U`) and alignment
+  live in the options bar under the toolbar.
 * **Stamps** – set *Your name* and the date format in **Settings** so
   APPROVED/REJECTED stamps carry the right details. REJECTED asks for a
   comment/reason by default. Custom stamps: *Stamp → + New custom stamp* or
@@ -231,4 +233,6 @@ regenerated so page numbers stay correct.
 usually with subsetted fonts that lack the characters you would type. Acrobat
 gets around this with its own font library and layout engine. The browser
 equivalent is the *Whiteout & type over* tool: cover the old text with a white
-box and type the new text on top.
+box and type the new text on top. The replacement uses the PDF standard fonts
+(Helvetica, Times, Courier), which every viewer has built in, so nothing needs
+to be embedded.

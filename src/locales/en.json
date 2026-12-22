@@ -857,6 +857,36 @@
   "optFontSize": {
     "message": "Size"
   },
+  "optFont": {
+    "message": "Font"
+  },
+  "optTextStyle": {
+    "message": "Text style"
+  },
+  "optBold": {
+    "message": "Bold (Ctrl+B)"
+  },
+  "optItalic": {
+    "message": "Italic (Ctrl+I)"
+  },
+  "optUnderline": {
+    "message": "Underline (Ctrl+U)"
+  },
+  "optStrike": {
+    "message": "Strikethrough"
+  },
+  "optAlign": {
+    "message": "Alignment"
+  },
+  "alignLeft": {
+    "message": "Align left"
+  },
+  "alignCenter": {
+    "message": "Centre"
+  },
+  "alignRight": {
+    "message": "Align right"
+  },
   "fillNone": {
     "message": "None"
   },

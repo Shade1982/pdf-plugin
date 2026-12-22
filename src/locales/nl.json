@@ -857,6 +857,36 @@
   "optFontSize": {
     "message": "Grootte"
   },
+  "optFont": {
+    "message": "Lettertype"
+  },
+  "optTextStyle": {
+    "message": "Tekststijl"
+  },
+  "optBold": {
+    "message": "Vet (Ctrl+B)"
+  },
+  "optItalic": {
+    "message": "Cursief (Ctrl+I)"
+  },
+  "optUnderline": {
+    "message": "Onderstrepen (Ctrl+U)"
+  },
+  "optStrike": {
+    "message": "Doorhalen"
+  },
+  "optAlign": {
+    "message": "Uitlijning"
+  },
+  "alignLeft": {
+    "message": "Links uitlijnen"
+  },
+  "alignCenter": {
+    "message": "Centreren"
+  },
+  "alignRight": {
+    "message": "Rechts uitlijnen"
+  },
   "fillNone": {
     "message": "Geen"
   },

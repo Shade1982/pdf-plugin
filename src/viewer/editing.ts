@@ -1,10 +1,11 @@
 import type { PageOp } from '../pdf/edit';
 import { displayedSize, type PageBox, type Rect } from '../pdf/geometry';
 import { $, el } from '../shared/dom';
+import { isFontFamily, type TextAlign } from '../shared/fonts';
 import { t } from '../shared/i18n';
 import type { Overlay, Point } from '../shared/types';
 import type { OverlayManager } from './overlays';
-import type { Tool, ToolController } from './tools';
+import type { Tool, ToolController, ToolStyle } from './tools';
 
 const PALETTE = ['#d93025', '#1a73e8', '#1e8e3e', '#f9ab00', '#8430ce', '#000000', '#ffffff'];
 
@@ -13,19 +14,23 @@ interface OptionVisibility {
   fill?: boolean;
   stroke?: boolean;
   opacity?: boolean;
+  /** Font size input. */
   font?: boolean;
+  /** Font family, bold/italic/underline/strikethrough and alignment. */
+  typography?: boolean;
   hint?: string;
 }
 
 const TOOL_OPTIONS: Partial<Record<Tool, OptionVisibility>> = {
-  text: { color: true, font: true, hint: 'hintText' },
+  text: { color: true, font: true, typography: true, hint: 'hintText' },
   check: { color: true, hint: 'hintCheck' },
   rect: { color: true, fill: true, stroke: true, opacity: true, hint: 'hintDrag' },
   ellipse: { color: true, fill: true, stroke: true, opacity: true, hint: 'hintDrag' },
   line: { color: true, stroke: true, opacity: true, hint: 'hintDrag' },
   arrow: { color: true, stroke: true, opacity: true, hint: 'hintDrag' },
   ink: { color: true, stroke: true, opacity: true, hint: 'hintInk' },
-  whiteout: { hint: 'hintWhiteout' },
+  // Size is derived from the covered area, so only colour and typography apply.
+  whiteout: { color: true, typography: true, hint: 'hintWhiteout' },
   blackout: { hint: 'hintBlackout' },
   highlight: { color: true, opacity: true, hint: 'hintMarkup' },
   underline: { color: true, hint: 'hintMarkup' },
@@ -35,7 +40,10 @@ const TOOL_OPTIONS: Partial<Record<Tool, OptionVisibility>> = {
   place: { opacity: true, hint: 'hintPlace' },
 };
 
-const MARKUP_DEFAULT_COLOR: Partial<Record<Tool, string>> = { highlight: '#ffeb3b', underline: '#d93025', strikeout: '#d93025' };
+const MARKUP_DEFAULT_COLOR: Partial<Record<Tool, string>> = { highlight: '#ffeb3b', underline: '#d93025', strikeout: '#d93025', whiteout: '#000000' };
+
+type StyleToggle = 'bold' | 'italic' | 'underline' | 'strike';
+const STYLE_TOGGLES: Record<StyleToggle, string> = { bold: 'optBold', italic: 'optItalic', underline: 'optUnderline', strike: 'optStrike' };
 
 /**
  * The secondary bar under the toolbar: shows colour/fill/thickness/opacity/size
@@ -51,6 +59,11 @@ export class ToolOptionsBar {
   private opacity = $<HTMLInputElement>('optOpacity');
   private opacityOut = $('optOpacityOut');
   private font = $<HTMLInputElement>('optFontSize');
+  private family = $<HTMLSelectElement>('optFontFamily');
+  private toggles = Object.fromEntries(
+    (Object.keys(STYLE_TOGGLES) as StyleToggle[]).map((k) => [k, $<HTMLButtonElement>(STYLE_TOGGLES[k])]),
+  ) as Record<StyleToggle, HTMLButtonElement>;
+  private aligns = [...this.root.querySelectorAll<HTMLButtonElement>('.opt-align [data-align]')];
   private label = $('toolOptionsLabel');
   private hint = $('toolOptionsHint');
   private editing: Overlay | null = null;
@@ -80,7 +93,44 @@ export class ToolOptionsBar {
       this.tools.style.fontSize = v;
       this.apply({ fontSize: v });
     });
+    this.family.addEventListener('change', () => {
+      const v = this.family.value;
+      if (!isFontFamily(v)) return;
+      this.tools.style.fontFamily = v;
+      this.apply({ fontFamily: v });
+      this.refocusEditor();
+    });
+    for (const key of Object.keys(this.toggles) as StyleToggle[]) {
+      const btn = this.toggles[key];
+      // Keep the text editor focused so the user can carry on typing.
+      btn.addEventListener('pointerdown', (e) => e.preventDefault());
+      btn.addEventListener('click', () => {
+        const on = !(this.editing ? this.editing[key] : this.tools.style[key]);
+        this.tools.style[key] = on;
+        btn.setAttribute('aria-pressed', String(on));
+        this.apply({ [key]: on });
+      });
+    }
+    for (const btn of this.aligns) {
+      btn.addEventListener('pointerdown', (e) => e.preventDefault());
+      btn.addEventListener('click', () => {
+        const align = btn.dataset['align'] as TextAlign;
+        this.tools.style.align = align;
+        this.aligns.forEach((b) => b.setAttribute('aria-pressed', String(b === btn)));
+        this.apply({ align });
+      });
+    }
     overlays.onSelect = (ov) => this.showForOverlay(ov);
+    // Keyboard shortcuts (Ctrl+B etc.) change the overlay directly; mirror them in the bar.
+    overlays.onChange(() => {
+      const live = this.editing && this.overlays.get(this.editing.id);
+      if (live) this.showForOverlay(live);
+    });
+  }
+
+  private refocusEditor() {
+    if (!this.editing) return;
+    document.querySelector<HTMLTextAreaElement>(`.overlay[data-id="${this.editing.id}"] textarea`)?.focus();
   }
 
   private renderColors() {
@@ -146,7 +196,7 @@ export class ToolOptionsBar {
     this.editing = ov;
     const vis: OptionVisibility =
       ov.kind === 'text'
-        ? { color: true, font: true, opacity: true }
+        ? { color: true, font: true, typography: true, opacity: true }
         : ov.kind === 'rect' || ov.kind === 'ellipse'
           ? { color: true, fill: true, stroke: true, opacity: true }
           : ov.kind === 'line' || ov.kind === 'arrow' || ov.kind === 'ink'
@@ -165,16 +215,23 @@ export class ToolOptionsBar {
       strokeWidth: ov.strokeWidth ?? 2,
       opacity: ov.opacity ?? 1,
       fontSize: ov.fontSize ?? 12,
+      fontFamily: ov.fontFamily ?? 'helvetica',
+      bold: ov.bold ?? false,
+      italic: ov.italic ?? false,
+      underline: ov.underline ?? false,
+      strike: ov.strike ?? false,
+      align: ov.align ?? 'left',
     });
   }
 
-  private render(vis: OptionVisibility, style: { color: string; fill: string | null; strokeWidth: number; opacity: number; fontSize: number }) {
+  private render(vis: OptionVisibility, style: ToolStyle) {
     this.root.classList.remove('hidden');
     this.root.querySelector('.opt-color')!.classList.toggle('hidden', !vis.color);
     this.root.querySelector('.opt-fill')!.classList.toggle('hidden', !vis.fill);
     this.root.querySelector('.opt-stroke')!.classList.toggle('hidden', !vis.stroke);
     this.root.querySelector('.opt-opacity')!.classList.toggle('hidden', !vis.opacity);
     this.root.querySelector('.opt-font')!.classList.toggle('hidden', !vis.font);
+    this.root.querySelectorAll('.opt-fontfamily, .opt-textstyle, .opt-align').forEach((n) => n.classList.toggle('hidden', !vis.typography));
     this.colors.querySelectorAll('button').forEach((b) => b.classList.toggle('active', b.title === style.color));
     this.custom.value = /^#[0-9a-f]{6}$/i.test(style.color) ? style.color : '#000000';
     this.fill.value = style.fill === null ? '' : [...this.fill.options].some((o) => o.value === style.fill) ? style.fill : 'same';
@@ -183,8 +240,11 @@ export class ToolOptionsBar {
     this.opacity.value = String(Math.round(style.opacity * 100));
     this.opacityOut.textContent = `${Math.round(style.opacity * 100)}%`;
     this.font.value = String(style.fontSize);
+    this.family.value = style.fontFamily;
+    for (const key of Object.keys(this.toggles) as StyleToggle[]) this.toggles[key].setAttribute('aria-pressed', String(style[key]));
+    this.aligns.forEach((b) => b.setAttribute('aria-pressed', String(b.dataset['align'] === style.align)));
     this.hint.textContent = vis.hint ? t(vis.hint) : '';
-    const anyVisible = vis.color || vis.fill || vis.stroke || vis.opacity || vis.font || vis.hint;
+    const anyVisible = vis.color || vis.fill || vis.stroke || vis.opacity || vis.font || vis.typography || vis.hint;
     this.root.classList.toggle('hidden', !anyVisible);
   }
 }
