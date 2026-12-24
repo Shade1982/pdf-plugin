@@ -630,6 +630,40 @@ await page3.setInputFiles('#mergeInput', [
 // pickFiles() attaches onchange lazily; trigger through the button then set files
 await page3.evaluate(() => document.querySelector('#sidePanel button')?.dispatchEvent(new Event('noop')));
 
+// 10b. Combine: pull PDFs straight out of other open tabs, no save round-trip.
+{
+  const other = await expectViewer(`${base}/inline.pdf`, 'second viewer tab for tab-to-tab combine');
+  // `page` (Chosen name.pdf, with edits) and `other` hold documents; page3 is the empty Combine panel.
+  await page3.bringToFront();
+  await page3.locator('#sidePanel button', { hasText: 'Add from open tabs' }).click();
+  await page3.waitForSelector('dialog.dlg .tab-pick-list label');
+  const names = await page3.locator('dialog.dlg .tab-pick-list .name').allTextContents();
+  check(
+    names.length === 2 && names.includes('Chosen name.pdf') && names.includes('Jaar overzicht (2026).pdf'),
+    `tab picker lists the PDFs open in other viewer tabs (${names.join(', ')})`,
+  );
+  check(await page3.locator('dialog.dlg .dlg-footer button.primary').isDisabled(), 'tab picker: Add is disabled until something is ticked');
+  for (const box of await page3.locator('dialog.dlg .tab-pick-list input').all()) await box.check();
+  await page3.click('dialog.dlg .dlg-footer button.primary');
+  await page3.waitForFunction(() => document.querySelectorAll('#sidePanel .merge-list li').length === 2, null, { timeout: 20_000 });
+  const pageCounts = await page3.locator('#sidePanel .merge-list .pages').allTextContents();
+  check(pageCounts.every((p) => p === '2 p.'), `documents pulled from tabs are complete (${pageCounts.join(', ')})`);
+  const [combined] = await Promise.all([context.waitForEvent('page'), page3.click('#sidePanel .panel-footer button.primary')]);
+  await combined.waitForSelector('.pdfViewer .page[data-loaded="true"] canvas', { timeout: 20_000 });
+  check((await combined.textContent('#pageCount')) === '4', 'PDFs taken from two tabs combine into a 4-page document');
+  await combined.close();
+
+  // The picker never offers the requesting tab its own document.
+  await other.click('#btnMerge');
+  await other.locator('#sidePanel button', { hasText: 'Add from open tabs' }).click();
+  await other.waitForSelector('dialog.dlg .tab-pick-list label');
+  const names2 = await other.locator('dialog.dlg .tab-pick-list .name').allTextContents();
+  check(names2.length === 1 && names2[0] === 'Chosen name.pdf', `tab picker excludes the requesting tab itself (${names2.join(', ')})`);
+  check(await other.locator('dialog.dlg .tab-pick-list input').isChecked(), 'tab picker pre-ticks a single candidate');
+  await other.keyboard.press('Escape');
+  await other.close();
+}
+
 // 11. Options page renders stamps and saves a setting.
 const opt = await context.newPage();
 await opt.goto(`chrome-extension://${extId}/options.html`);

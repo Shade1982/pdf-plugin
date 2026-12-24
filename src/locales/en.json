@@ -557,6 +557,30 @@
   "mergeSummary": {
     "message": "$1 file(s), $2 pages"
   },
+  "mergeAddFromTabs": {
+    "message": "+ Add from open tabs"
+  },
+  "mergeAddFromTabsHint": {
+    "message": "Add PDFs that are open in other browser tabs"
+  },
+  "mergeTabsTitle": {
+    "message": "Add from open tabs"
+  },
+  "mergeTabsInfo": {
+    "message": "PDFs open in your other tabs. Tick the ones to add."
+  },
+  "mergeTabsNone": {
+    "message": "No PDFs are open in other tabs."
+  },
+  "mergeTabsAdd": {
+    "message": "Add selected"
+  },
+  "mergeTabsNative": {
+    "message": "browser viewer"
+  },
+  "mergeTabsFailed": {
+    "message": "Could not get $1 from its tab: $2"
+  },
   "mergeSuffix": {
     "message": "combined"
   },

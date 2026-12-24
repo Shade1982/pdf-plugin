@@ -23,6 +23,7 @@ import { ensureWritable, handleFromDrop, pickOpenFile, pickSaveFile, writeFile }
 import { openSignatureDialog } from './signature-dialog';
 import { openStampDialog } from './stamp-dialog';
 import { SidePanel, showSummaryPanel } from './summary-panel';
+import { serveDocumentRequests } from './tab-sources';
 import { ToolController, type Tool } from './tools';
 import { confirmDialog, downloadBytes, readFileBytes, toast } from './ui';
 
@@ -570,6 +571,8 @@ $('btnMerge').addEventListener('click', () => {
     pickFiles: () => pickFiles(mergeInput),
   });
 });
+// Other viewer tabs can pull this document into their Combine list.
+serveDocumentRequests(() => (doc ? { name: doc.name, pages: doc.pdf.numPages, sourceUrl: doc.sourceUrl, bytes: exportBytes } : null));
 $('btnSummary').addEventListener('click', () => {
   if (!doc) return toast(t('openPdfFirst'), 'error');
   void showSummaryPanel(panel, doc.pdf, doc.name);

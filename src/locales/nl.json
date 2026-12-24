@@ -557,6 +557,30 @@
   "mergeSummary": {
     "message": "$1 bestand(en), $2 pagina's"
   },
+  "mergeAddFromTabs": {
+    "message": "+ Uit geopende tabbladen"
+  },
+  "mergeAddFromTabsHint": {
+    "message": "PDF's toevoegen die in andere tabbladen geopend zijn"
+  },
+  "mergeTabsTitle": {
+    "message": "Toevoegen uit geopende tabbladen"
+  },
+  "mergeTabsInfo": {
+    "message": "PDF's die in je andere tabbladen geopend zijn. Vink aan wat je wilt toevoegen."
+  },
+  "mergeTabsNone": {
+    "message": "Er zijn geen PDF's geopend in andere tabbladen."
+  },
+  "mergeTabsAdd": {
+    "message": "Geselecteerde toevoegen"
+  },
+  "mergeTabsNative": {
+    "message": "browserweergave"
+  },
+  "mergeTabsFailed": {
+    "message": "Kon $1 niet uit het tabblad ophalen: $2"
+  },
   "mergeSuffix": {
     "message": "samengevoegd"
   },

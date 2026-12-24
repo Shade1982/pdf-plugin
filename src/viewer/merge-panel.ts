@@ -5,7 +5,8 @@ import { putHandoff } from '../shared/handoff';
 import { sendToBackground } from '../shared/messages';
 import { stripPdfExtension } from '../shared/url';
 import type { SidePanel } from './summary-panel';
-import { downloadBytes, readFileBytes, toast } from './ui';
+import { fetchTabPdf, findOpenPdfTabs, type TabPdf } from './tab-sources';
+import { downloadBytes, openDialog, readFileBytes, toast } from './ui';
 
 interface MergeItem {
   id: number;
@@ -44,6 +45,35 @@ export interface MergePanelOptions {
   pickFiles: () => Promise<File[]>;
   /** Files to pre-populate the list with (e.g. dropped onto the viewer). */
   initialFiles?: File[];
+}
+
+/** Lists PDFs open in other tabs and resolves with the ones the user ticked. */
+async function pickOpenTabs(tabs: TabPdf[]): Promise<TabPdf[]> {
+  const h = openDialog<TabPdf[]>(t('mergeTabsTitle'), { width: '480px' });
+  const boxes: Array<{ box: HTMLInputElement; tab: TabPdf }> = [];
+  const addBtn = el('button', { class: 'primary', text: t('mergeTabsAdd') });
+  const update = () => (addBtn.disabled = !boxes.some((b) => b.box.checked));
+  const list = el('ul', { class: 'tab-pick-list' });
+  for (const tab of tabs) {
+    const box = el('input', { type: 'checkbox', checked: tabs.length === 1 });
+    box.addEventListener('change', update);
+    boxes.push({ box, tab });
+    const detail = tab.kind === 'viewer' ? t('mergePages', tab.pages) : t('mergeTabsNative');
+    list.append(
+      el('li', {}, [
+        el('label', {}, [
+          box,
+          el('span', { class: 'name', text: tab.name, title: tab.name }),
+          el('span', { class: 'muted', text: tab.host ? `${detail} · ${tab.host}` : detail }),
+        ]),
+      ]),
+    );
+  }
+  h.body.append(el('p', { class: 'muted', text: t('mergeTabsInfo') }), list);
+  addBtn.addEventListener('click', () => h.close(boxes.filter((b) => b.box.checked).map((b) => b.tab)));
+  h.footer.append(el('button', { text: t('cancel'), onclick: () => h.close() }), addBtn);
+  update();
+  return (await h.result) ?? [];
 }
 
 export async function showMergePanel(panel: SidePanel, opts: MergePanelOptions): Promise<void> {
@@ -127,12 +157,31 @@ export async function showMergePanel(panel: SidePanel, opts: MergePanelOptions):
     for (const f of files) await addBytes(f.name, await readFileBytes(f));
     render();
   });
+  const tabsBtn = el('button', { text: t('mergeAddFromTabs'), title: t('mergeAddFromTabsHint') });
+  tabsBtn.addEventListener('click', async () => {
+    tabsBtn.disabled = true;
+    try {
+      const open = await findOpenPdfTabs();
+      if (!open.length) return toast(t('mergeTabsNone'));
+      for (const tab of await pickOpenTabs(open)) {
+        try {
+          const { name, bytes } = await fetchTabPdf(tab);
+          await addBytes(name, bytes);
+        } catch (e) {
+          toast(t('mergeTabsFailed', tab.name, (e as Error).message), 'error');
+        }
+      }
+      render();
+    } finally {
+      tabsBtn.disabled = false;
+    }
+  });
   const summary = el('span', { class: 'muted', style: 'flex:1; font-size:12px' });
   const mergeBtn = el('button', { class: 'primary', text: t('mergeButton') });
   const openAfter = el('input', { type: 'checkbox', checked: true });
   const nameInput = el('input', { type: 'text', style: 'width:100%', placeholder: 'combined.pdf' });
   body.append(
-    el('div', { class: 'row', style: 'margin-top:10px' }, [addBtn, summary]),
+    el('div', { class: 'row', style: 'margin-top:10px; flex-wrap:wrap' }, [addBtn, tabsBtn, summary]),
     el('div', { class: 'field', style: 'margin-top:16px' }, [el('label', { text: t('mergeOutputName') }), nameInput]),
     el('label', { class: 'row' }, [openAfter, t('mergeOpenAfter')]),
   );
