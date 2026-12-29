@@ -69,7 +69,13 @@
     "message": "Opslaan"
   },
   "tbSaveTitle": {
-    "message": "Opslaan (Ctrl+S) – Shift voor Opslaan als"
+    "message": "Opslaan (Ctrl+S)"
+  },
+  "tbSaveAs": {
+    "message": "Opslaan als"
+  },
+  "tbSaveAsTitle": {
+    "message": "Opslaan als… (Ctrl+Shift+S)"
   },
   "tbPrint": {
     "message": "Printen"

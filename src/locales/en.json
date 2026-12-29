@@ -69,7 +69,13 @@
     "message": "Save"
   },
   "tbSaveTitle": {
-    "message": "Save (Ctrl+S) – Shift for Save as"
+    "message": "Save (Ctrl+S)"
+  },
+  "tbSaveAs": {
+    "message": "Save as"
+  },
+  "tbSaveAsTitle": {
+    "message": "Save as… (Ctrl+Shift+S)"
   },
   "tbPrint": {
     "message": "Print"

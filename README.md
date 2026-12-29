@@ -67,7 +67,7 @@ the workflow verifies the tag against the manifest and attaches the zip to a Git
 
 ## Usage notes
 
-* **Toolbar** – *Open*, *Save*, *Print*, page/zoom controls, then the tools:
+* **Toolbar** – *Open*, *Save*, *Save as*, *Print*, page/zoom controls, then the tools:
   *Select*, *Text*, *Check*, *Sign*, *Stamp*, and *Combine*, *Summary*, *Find*.
   The `⋮` menu offers "Save as…", "Open in browser's PDF viewer", settings,
   and clearing added items.
@@ -75,8 +75,8 @@ the workflow verifies the tag against the manifest and attaches the zip to a Git
   extra permission is needed and the file is created directly in the folder
   you choose (it inherits that folder's access rights like any new file there;
   the browser also applies its usual mark‑of‑the‑web). PDFs opened from a URL
-  or a `file://` link have no writable handle, so their first *Save* behaves
-  as *Save as*. Where the API is unavailable – e.g. the viewer embedded in a
+  or a `file://` link have no writable handle, so their first *Save* also
+  shows the dialog, like *Save as*. Where the API is unavailable – e.g. the viewer embedded in a
   web page's frame – *Save* falls back to a normal browser download.
 * **Placing items** – after choosing a signature or stamp the cursor shows a
   preview; click on the page to drop it. Drag to move, use the corner handle to

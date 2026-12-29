@@ -284,6 +284,11 @@ check(String(xo2).includes('Image'), 'stamp image embedded on page 2');
   await page.waitForFunction(() => window.__fsa.writes.length === 2);
   fsa = await page.evaluate(() => window.__fsa);
   check(fsa.picks.length === 1 && fsa.writes[1]?.name === 'Chosen name.pdf', 'Save: writes back to the same file without a dialog');
+  check((await page.getAttribute('#btnSave', 'title')) === 'Save (Ctrl+S)' && (await page.getAttribute('#btnSaveAs', 'title')) === 'Save as… (Ctrl+Shift+S)', 'Save and Save as buttons describe themselves accurately');
+  await page.click('#btnSaveAs');
+  await page.waitForFunction(() => window.__fsa.writes.length === 3);
+  fsa = await page.evaluate(() => window.__fsa);
+  check(fsa.picks.length === 2 && fsa.picks[1]?.suggestedName === 'Chosen name.pdf', 'Save as button: shows the dialog again even though the file is known');
   await page.evaluate(() => {
     window.showSaveFilePicker = async () => {
       throw new DOMException('cancelled', 'AbortError');
@@ -292,7 +297,7 @@ check(String(xo2).includes('Image'), 'stamp image embedded on page 2');
   await page.keyboard.press('Control+Shift+S');
   await page.waitForTimeout(700);
   fsa = await page.evaluate(() => window.__fsa);
-  check(fsa.writes.length === 2 && (await page.textContent('#docTitle')) === 'Chosen name.pdf', 'Save as cancelled: nothing written, name unchanged');
+  check(fsa.writes.length === 3 && (await page.textContent('#docTitle')) === 'Chosen name.pdf', 'Save as cancelled: nothing written, name unchanged');
 }
 // 7b. Editing tools: whiteout + type over, shapes, undo, highlight, note, page ops.
 const ePage = await context.newPage();

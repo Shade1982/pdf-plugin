@@ -416,6 +416,7 @@ for (const id of ['btnOpen', 'btnOpenEmpty']) {
   $(id).addEventListener('click', () => void openViaPicker());
 }
 $('btnSave').addEventListener('click', () => void save());
+$('btnSaveAs').addEventListener('click', () => void save(true));
 $('btnPrint').addEventListener('click', () => void print());
 $('btnPrev').addEventListener('click', () => viewer.previousPage());
 $('btnNext').addEventListener('click', () => viewer.nextPage());
