@@ -33,12 +33,20 @@ import {
 import { ANNOTATION_KINDS, SHAPE_KINDS, type Overlay, type Point } from '../shared/types';
 import { alignOffset, type FontFamily } from '../shared/fonts';
 import { displayedRectToPdf, normalizeRotation, type PageBox, type Rect } from './geometry';
+import { pruneUnreachable, redactDocument, type Box, type RedactOptions } from './redact';
 
 export interface FlattenOptions {
   /** Fallback used when text can't be encoded in the standard fonts (e.g. non-Latin). */
   rasterizeText?: (overlay: Overlay) => Promise<string>;
   /** Write highlight/underline/strikeout/note as PDF annotations (default) instead of burning them in. */
   annotations?: boolean;
+  /** Hooks for the redaction engine (JPEG codecs, warnings). */
+  redact?: RedactOptions;
+  /**
+   * Independent check of the redaction, run on the document after content removal but before
+   * overlays are drawn on top; should throw to abort the export. Receives user-space boxes per page.
+   */
+  verifyRedaction?: (bytes: Uint8Array, redactions: Map<number, Box[]>) => Promise<void>;
 }
 
 const STANDARD_FONTS: Record<FontFamily, [regular: StandardFonts, bold: StandardFonts, italic: StandardFonts, boldItalic: StandardFonts]> = {
@@ -350,15 +358,34 @@ function rotateAround(p: Point, c: Point, deg: number): Point {
  * PDF and writes markup/notes as annotations; returns the new bytes. Existing
  * form-field values must already be present in `pdfBytes`.
  */
-export async function flattenOverlays(
-  pdfBytes: Uint8Array,
-  overlays: Overlay[],
-  options: FlattenOptions = {},
-): Promise<Uint8Array> {
+export async function flattenOverlays(pdfBytes: Uint8Array, overlays: Overlay[], options: FlattenOptions = {}): Promise<Uint8Array> {
   if (!overlays.length) return pdfBytes;
   const useAnnotations = options.annotations ?? true;
   const doc = await PDFDocument.load(pdfBytes, { ignoreEncryption: true, updateMetadata: false });
   const pages = doc.getPages();
+
+  // Remove the content under whiteout/black-out boxes before anything new is drawn on top.
+  const redactions = redactionBoxes(pages, overlays);
+  if (redactions.size) {
+    await redactDocument(doc, redactions, options.redact);
+    if (options.verifyRedaction) await options.verifyRedaction(await doc.save({ useObjectStreams: false }), redactions);
+  }
+
+function redactionBoxes(pages: PDFPage[], overlays: Overlay[]): Map<number, Box[]> {
+  const map = new Map<number, Box[]>();
+  for (const ov of overlays) {
+    if (!ov.redact || ov.kind !== 'rect') continue;
+    const page = pages[ov.page - 1];
+    if (!page) continue;
+    const r = displayedRectToPdfRect({ x: ov.x, y: ov.y, w: ov.w, h: ov.h }, pageBox(page));
+    const list = map.get(ov.page) ?? [];
+    list.push({ x0: r.x, y0: r.y, x1: r.x + r.w, y1: r.y + r.h });
+    map.set(ov.page, list);
+  }
+  return map;
+}
+
+
   const imageCache = new Map<string, PDFImage>();
   const fontCache = new Map<StandardFonts, PDFFont>();
   const fontFor = async (name: StandardFonts) => {
@@ -466,6 +493,7 @@ export async function flattenOverlays(
     }
   }
 
+  if (redactions.size) pruneUnreachable(doc);
   return doc.save({ useObjectStreams: false });
 }
 

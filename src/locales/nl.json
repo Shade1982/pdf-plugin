@@ -1023,10 +1023,25 @@
     "message": "Teken uit de vrije hand met muis, pen of vinger."
   },
   "hintWhiteout": {
-    "message": "Sleep over de tekst die je wilt vervangen – een wit vlak dekt die af en er opent een tekstvak om de nieuwe tekst te typen."
+    "message": "Sleep over de tekst die je wilt vervangen – een wit vlak dekt die af en er opent een tekstvak om de nieuwe tekst te typen. De afgedekte tekst wordt uit het opgeslagen bestand verwijderd."
   },
   "hintBlackout": {
-    "message": "Sleep over de inhoud die je zwart wilt maken."
+    "message": "Sleep over de inhoud die je zwart wilt maken. De afgedekte tekst en afbeeldingen worden uit het opgeslagen bestand verwijderd, niet alleen verborgen."
+  },
+  "redactImageRemoved": {
+    "message": "Pagina $1: een afbeelding onder een zwart vlak kon niet worden bewerkt en is daarom volledig verwijderd."
+  },
+  "redactInlineImageRemoved": {
+    "message": "Pagina $1: een kleine inline afbeelding onder een zwart vlak is volledig verwijderd."
+  },
+  "redactTextFallback": {
+    "message": "Pagina $1: tekst onder een zwart vlak gebruikt een lettertype dat niet gemeten kon worden; de hele tekstregel is verwijderd."
+  },
+  "redactVerifyFailed": {
+    "message": "De redactie kon niet worden geverifieerd op pagina $1 – er staat nog tekst onder een vlak. Het bestand is niet opgeslagen."
+  },
+  "redactEncrypted": {
+    "message": "Dit document is versleuteld; de inhoud kan niet worden geredigeerd. Verwijder eerst het wachtwoord."
   },
   "hintMarkup": {
     "message": "Selecteer tekst in het document om toe te passen."

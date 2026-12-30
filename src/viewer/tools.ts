@@ -313,7 +313,7 @@ export class ToolController {
       case 'blackout': {
         const r = normRect(start, end);
         const isWhite = tool === 'whiteout';
-        this.overlays.add({ page, kind: 'rect', x: r.x, y: r.y, w: r.w, h: r.h, fill: isWhite ? '#ffffff' : '#000000', strokeWidth: 0 }, { select: false });
+        this.overlays.add({ page, kind: 'rect', x: r.x, y: r.y, w: r.w, h: r.h, fill: isWhite ? '#ffffff' : '#000000', strokeWidth: 0, redact: true }, { select: false });
         if (isWhite) {
           // "Replace text": open a text box sized to the covered area, in a matching font size
           // and the typography chosen in the options bar.

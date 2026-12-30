@@ -15,12 +15,17 @@ const dist = resolve(root, 'dist');
 const outDir = resolve(root, '.smoke');
 mkdirSync(outDir, { recursive: true });
 
-async function makeTestPdf() {
+async function makeTestPdf(jpeg) {
   const doc = await PDFDocument.create();
   const font = await doc.embedFont(StandardFonts.Helvetica);
   const p1 = doc.addPage([612, 792]);
   p1.drawText('PDF Studio smoke test – page one', { x: 50, y: 720, size: 20, font });
   p1.drawText('Sign here: ______________________', { x: 50, y: 300, size: 14, font });
+  if (jpeg) {
+    // Photo on the right (displayed y 312–462); the editing scenario blacks out its left half.
+    const img = await doc.embedJpg(jpeg);
+    p1.drawImage(img, { x: 350, y: 330, width: 200, height: 150 });
+  }
   const form = doc.getForm();
   const tf = form.createTextField('name');
   tf.addToPage(p1, { x: 50, y: 600, width: 250, height: 24 });
@@ -30,7 +35,7 @@ async function makeTestPdf() {
   return doc.save();
 }
 
-const pdfBytes = await makeTestPdf();
+let pdfBytes = await makeTestPdf();
 /** Requests per path (query string stripped) – used to prove attachments are fetched exactly once. */
 const hits = {};
 const server = createServer((req, res) => {
@@ -121,6 +126,15 @@ context.on('page', (p) => {
     if (m.type() === 'error') errors.push(`[console] ${m.text()}`);
   });
 });
+
+// Real JPEG bytes for the test PDF (no encoder in Node): a screenshot of a coloured page.
+{
+  const jp = await context.newPage();
+  await jp.setContent('<body style="margin:0;background:linear-gradient(90deg,#e33,#33e)"><h1 style="color:#fff;font:40px sans-serif;padding:20px">PHOTO</h1></body>');
+  // Copy out of Node's shared Buffer pool: pdf-lib reads `.buffer` from offset 0.
+  pdfBytes = await makeTestPdf(Uint8Array.from(await jp.screenshot({ type: 'jpeg', quality: 90, clip: { x: 0, y: 0, width: 400, height: 300 } })));
+  await jp.close();
+}
 
 let [sw] = context.serviceWorkers();
 if (!sw) sw = await context.waitForEvent('serviceworker');
@@ -309,15 +323,28 @@ await ePage.waitForURL((u) => u.href.startsWith(`chrome-extension://${extId}/vie
 await ePage.waitForSelector('.pdfViewer .page[data-loaded="true"] canvas', { timeout: 20_000 });
 await ePage.selectOption('#zoomSelect', '1');
 await ePage.waitForTimeout(500);
-const eBox = await ePage.locator('.pdfViewer .page[data-page-number="1"]').boundingBox();
+// Measure per drag: showing the tool options bar shifts the page down.
+const ePageBox = () => ePage.locator('.pdfViewer .page[data-page-number="1"]').boundingBox();
+let eBox = await ePageBox();
 const ek = eBox.width / 612;
 const eDrag = async (x1, y1, x2, y2) => {
+  eBox = await ePageBox();
   await ePage.mouse.move(eBox.x + x1 * ek, eBox.y + y1 * ek);
   await ePage.mouse.down();
   await ePage.mouse.move(eBox.x + x2 * ek, eBox.y + y2 * ek, { steps: 6 });
   await ePage.mouse.up();
   await ePage.waitForTimeout(150);
 };
+// Highlight first: the whiteout below covers this line.
+await ePage.keyboard.press('h');
+const span = await ePage.locator('.page[data-page-number="1"] .textLayer span').filter({ hasText: 'smoke' }).first().boundingBox();
+await ePage.mouse.move(span.x + 2, span.y + span.height / 2);
+await ePage.mouse.down();
+await ePage.mouse.move(span.x + span.width - 2, span.y + span.height / 2, { steps: 5 });
+await ePage.mouse.up();
+await ePage.waitForTimeout(400);
+check((await ePage.locator('.overlay.highlight').count()) === 1, 'selecting text with the highlighter creates a highlight');
+await ePage.keyboard.press('Escape');
 await ePage.keyboard.press('w');
 await eDrag(48, 60, 300, 85);
 await ePage.waitForSelector('.overlay.text textarea');
@@ -331,26 +358,24 @@ const eTextStyle = await ePage.locator('.overlay.text textarea').evaluate((n) =>
 check(eTextStyle.weight === 'bold' && /Times/.test(eTextStyle.family) && eTextStyle.pressed === 'true', `Ctrl+B and font select style the text box (${JSON.stringify(eTextStyle)})`);
 await ePage.keyboard.press('Escape');
 check(await ePage.evaluate(() => document.activeElement?.tagName !== 'TEXTAREA'), 'Escape leaves the text editor');
+// Black out the "Sign here" line and the left half of the photo (redaction, verified on the saved file below).
+await ePage.keyboard.press('b');
+await eDrag(45, 478, 330, 500);
+await eDrag(340, 305, 450, 470);
+check((await ePage.locator('.overlay.rect').count()) === 3, 'black-out boxes drawn');
+await ePage.keyboard.press('Escape');
 await ePage.keyboard.press('r');
 await eDrag(100, 250, 300, 350);
 await ePage.keyboard.press('a');
 await eDrag(320, 250, 500, 350);
-check((await ePage.locator('.overlay.rect').count()) === 2 && (await ePage.locator('.overlay.arrow').count()) === 1, 'rectangle and arrow drawn');
+check((await ePage.locator('.overlay.rect').count()) === 4 && (await ePage.locator('.overlay.arrow').count()) === 1, 'rectangle and arrow drawn');
 await ePage.keyboard.press('Escape');
 await ePage.click('#btnUndo');
 check((await ePage.locator('.overlay.arrow').count()) === 0, 'undo removes the arrow');
 await ePage.click('#btnRedo');
 check((await ePage.locator('.overlay.arrow').count()) === 1, 'redo restores it');
-await ePage.keyboard.press('h');
-const span = await ePage.locator('.page[data-page-number="1"] .textLayer span').filter({ hasText: 'smoke' }).first().boundingBox();
-await ePage.mouse.move(span.x + 2, span.y + span.height / 2);
-await ePage.mouse.down();
-await ePage.mouse.move(span.x + span.width - 2, span.y + span.height / 2, { steps: 5 });
-await ePage.mouse.up();
-await ePage.waitForTimeout(400);
-check((await ePage.locator('.overlay.highlight').count()) === 1, 'selecting text with the highlighter creates a highlight');
-await ePage.keyboard.press('Escape');
 await ePage.keyboard.press('n');
+eBox = await ePageBox();
 await ePage.mouse.click(eBox.x + 500 * ek, eBox.y + 420 * ek);
 await ePage.waitForSelector('.notePopup textarea');
 await ePage.keyboard.type('Please review');
@@ -365,7 +390,12 @@ await ePage.click('#pagesPanel .thumb[data-page="2"] .thumb-actions button:last-
 await ePage.waitForFunction(() => document.querySelector('#pageCount')?.textContent === '1', null, { timeout: 15_000 });
 await ePage.waitForTimeout(500);
 check((await ePage.locator('.overlay').count()) >= 5, 'overlays survive deleting a page');
-const [eDownload] = await Promise.all([ePage.waitForEvent('download'), ePage.click('#btnSave')]);
+const [eDownload] = await Promise.all([
+  ePage.waitForEvent('download', { timeout: 20_000 }).catch(async (e) => {
+    throw new Error(`${e.message}\ntoasts: ${await ePage.evaluate(() => [...document.querySelectorAll('.toast')].map((n) => n.textContent).join(' | '))}\nerrors: ${errors.join('\n')}`);
+  }),
+  ePage.click('#btnSave'),
+]);
 const ePath = resolve(outDir, 'edited.pdf');
 await eDownload.saveAs(ePath);
 const eDoc = await PDFDocument.load(await (await import('node:fs/promises')).readFile(ePath));
@@ -373,6 +403,19 @@ check(eDoc.getPageCount() === 1, 'edited PDF has 1 page after deletion');
 const { PDFName: PN } = await import('pdf-lib');
 const eSubtypes = (eDoc.getPage(0).node.Annots()?.asArray() ?? []).map((r) => String(eDoc.context.lookup(r).get(PN.of('Subtype'))));
 check(eSubtypes.includes('/Highlight') && eSubtypes.includes('/Text'), `highlight and note saved as PDF annotations (${eSubtypes.join(', ')})`);
+// Redaction: the whiteout/black-out boxes removed the text underneath and edited the JPEG in the browser.
+{
+  const pdfjs = await import('pdfjs-dist/legacy/build/pdf.mjs');
+  const ePdf = await pdfjs.getDocument({ data: new Uint8Array(await (await import('node:fs/promises')).readFile(ePath)), useWorkerFetch: false, verbosity: 0 }).promise;
+  const eText = (await (await ePdf.getPage(1)).getTextContent()).items.map((i) => i.str ?? '').join(' ');
+  await ePdf.loadingTask.destroy();
+  check(!eText.includes('Sign here') && !eText.includes('PDF Studio'), `redacted text is gone from the saved file (${JSON.stringify(eText)})`);
+  check(eText.includes('Replaced'), 'typed replacement text is present');
+  const eXo = eDoc.getPage(0).node.Resources()?.lookup(PN.of('XObject'));
+  const eImages = (eXo?.entries() ?? []).map(([k, v]) => [k.decodeText(), eDoc.context.lookup(v)]).filter(([, s]) => String(s.dict?.get(PN.of('Subtype'))) === '/Image');
+  const photo = eImages.find(([k]) => k.startsWith('RdImg'));
+  check(photo && String(photo[1].dict.get(PN.of('Filter'))) === '/DCTDecode' && eImages.every(([k]) => !/^Im/.test(k)), `partially covered JPEG was re-encoded in the browser and the original dropped (${eImages.map(([k]) => k).join(', ')})`);
+}
 await ePage.screenshot({ path: resolve(outDir, 'viewer-editing.png') });
 await ePage.close();
 

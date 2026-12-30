@@ -1023,10 +1023,25 @@
     "message": "Draw freehand with the mouse, pen or finger."
   },
   "hintWhiteout": {
-    "message": "Drag over the text you want to replace – a white box covers it and a text box opens so you can type the new text."
+    "message": "Drag over the text you want to replace – a white box covers it and a text box opens so you can type the new text. The covered text is removed from the saved file."
   },
   "hintBlackout": {
-    "message": "Drag over the content you want to black out."
+    "message": "Drag over the content you want to black out. The covered text and images are removed from the saved file, not just hidden."
+  },
+  "redactImageRemoved": {
+    "message": "Page $1: an image under a black-out box could not be edited, so it was removed entirely."
+  },
+  "redactInlineImageRemoved": {
+    "message": "Page $1: a small inline image under a black-out box was removed entirely."
+  },
+  "redactTextFallback": {
+    "message": "Page $1: text under a black-out box uses a font that could not be measured; the whole text run was removed."
+  },
+  "redactVerifyFailed": {
+    "message": "Redaction could not be verified on page $1 – text is still present under a box. The file was not saved."
+  },
+  "redactEncrypted": {
+    "message": "This document is encrypted; its content cannot be redacted. Remove the password first."
   },
   "hintMarkup": {
     "message": "Select text in the document to apply."

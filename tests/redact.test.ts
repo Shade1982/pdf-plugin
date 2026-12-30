@@ -1,0 +1,368 @@
+import { PDFArray, PDFDict, PDFDocument, PDFName, PDFRawStream, PDFString, StandardFonts, concatTransformationMatrix, decodePDFRawStream, drawObject, popGraphicsState, pushGraphicsState } from 'pdf-lib';
+import { describe, expect, it } from 'vitest';
+import * as pdfjs from 'pdfjs-dist/legacy/build/pdf.mjs';
+import { redactDocument, pruneUnreachable, type Box } from '../src/pdf/redact';
+import { verifyRedaction } from '../src/pdf/redact-verify';
+import { tokenizeContent } from '../src/pdf/content';
+import { flattenOverlays } from '../src/pdf/edit';
+import { undoPredictor } from '../src/pdf/redact-image';
+
+async function textOf(bytes: Uint8Array, page = 1): Promise<string> {
+  const pdf = await pdfjs.getDocument({ data: bytes.slice(), useWorkerFetch: false, verbosity: 0 }).promise;
+  try {
+    const p = await pdf.getPage(page);
+    const { items } = await p.getTextContent();
+    return items.map((i) => ('str' in i ? i.str : '')).join('');
+  } finally {
+    await pdf.loadingTask.destroy();
+  }
+}
+
+async function verify(bytes: Uint8Array, rects: Map<number, Box[]>) {
+  const pdf = await pdfjs.getDocument({ data: bytes.slice(), useWorkerFetch: false, verbosity: 0 }).promise;
+  try {
+    return await verifyRedaction(pdf, rects);
+  } finally {
+    await pdf.loadingTask.destroy();
+  }
+}
+
+function pageContent(doc: PDFDocument, index = 0): string {
+  const contents = doc.getPage(index).node.Contents();
+  const parts: string[] = [];
+  const push = (o: unknown) => {
+    const s = doc.context.lookup(o as never);
+    if (s instanceof PDFRawStream) parts.push(Buffer.from(decodePDFRawStream(s).decode()).toString('latin1'));
+  };
+  if (contents instanceof PDFArray) for (let i = 0; i < contents.size(); i++) push(contents.get(i));
+  else push(contents);
+  return parts.join('\n');
+}
+
+/** Saves, reloads (as the viewer does) and redacts. */
+async function redacted(source: PDFDocument | Uint8Array, rects: Map<number, Box[]>, warnings: string[] = []) {
+  const doc = await PDFDocument.load(source instanceof Uint8Array ? source : await source.save());
+  await redactDocument(doc, rects, { onWarning: (w) => warnings.push(`${w.kind}:${w.page}`) });
+  pruneUnreachable(doc);
+  return doc.save({ useObjectStreams: false });
+}
+
+describe('redactDocument – text', () => {
+  it('removes only the glyphs under the box and keeps the rest in place', async () => {
+    const doc = await PDFDocument.create();
+    const page = doc.addPage([400, 200]);
+    const font = await doc.embedFont(StandardFonts.Helvetica);
+    page.drawText('Salary: 123456 EUR per month', { x: 50, y: 100, size: 12, font });
+    const secretX0 = 50 + font.widthOfTextAtSize('Salary: ', 12);
+    const secretX1 = 50 + font.widthOfTextAtSize('Salary: 123456', 12);
+    const rects = new Map([[1, [{ x0: secretX0, y0: 95, x1: secretX1, y1: 112 }]]]);
+    const before = await textOf(await doc.save());
+    expect(before).toContain('123456');
+
+    const out = await redacted(doc, rects);
+    const after = await textOf(out);
+    expect(after).not.toContain('123456');
+    expect(after).toContain('Salary:');
+    expect(after).toContain('EUR per month');
+    expect(await verify(out, rects)).toEqual([]);
+
+    // Content stream no longer carries the digits at all and the rest is a TJ with a kerning gap.
+    const content = pageContent(await PDFDocument.load(out));
+    expect(content).toMatch(/TJ/);
+    expect(content).not.toMatch(/123456/);
+    // Remaining text keeps its position: pdf.js reports "EUR" at the original x.
+    const pdf = await pdfjs.getDocument({ data: out.slice(), useWorkerFetch: false, verbosity: 0 }).promise;
+    const { items } = await (await pdf.getPage(1)).getTextContent();
+    const eur = items.find((i) => 'str' in i && i.str.includes('EUR')) as { transform: number[]; str: string };
+    const expectedX = 50 + font.widthOfTextAtSize('Salary: 123456 ', 12);
+    expect(eur).toBeDefined();
+    // pdf.js may merge the leading space into the item; allow one space width.
+    expect(Math.abs(eur.transform[4]! - expectedX)).toBeLessThan(font.widthOfTextAtSize(' ', 12) + 0.5);
+    await pdf.loadingTask.destroy();
+  });
+
+  it('leaves text outside the box untouched byte-for-byte and removes whole lines inside it', async () => {
+    const doc = await PDFDocument.create();
+    const page = doc.addPage([400, 300]);
+    const font = await doc.embedFont(StandardFonts.TimesRoman);
+    page.drawText('Line one stays', { x: 40, y: 250, size: 14, font });
+    page.drawText('Line two goes away', { x: 40, y: 200, size: 14, font });
+    page.drawText('Line three stays', { x: 40, y: 150, size: 14, font });
+    const rects = new Map([[1, [{ x0: 30, y0: 190, x1: 300, y1: 220 }]]]);
+    const out = await redacted(doc, rects);
+    const after = await textOf(out);
+    expect(after).toContain('Line one stays');
+    expect(after).toContain('Line three stays');
+    expect(after).not.toContain('two');
+    expect(await verify(out, rects)).toEqual([]);
+  });
+
+  it('does not touch pages without boxes', async () => {
+    const doc = await PDFDocument.create();
+    const font = await doc.embedFont(StandardFonts.Courier);
+    doc.addPage([200, 200]).drawText('keep me', { x: 10, y: 100, size: 12, font });
+    doc.addPage([200, 200]).drawText('redact me', { x: 10, y: 100, size: 12, font });
+    const out = await redacted(doc, new Map([[2, [{ x0: 0, y0: 90, x1: 200, y1: 120 }]]]));
+    expect(await textOf(out, 1)).toBe('keep me');
+    expect(await textOf(out, 2)).toBe('');
+  });
+});
+
+describe('tokenizeContent', () => {
+  it('parses operands, strings with escapes, dicts and inline images', () => {
+    const src = Buffer.from('BT /F1 12 Tf 1 0 0 1 10 20 Tm (a\\)b) Tj [<41> -200 (c)] TJ ET /Span <</MCID 3 /ActualText (x)>> BDC q BI /W 2 /H 1 /BPC 8 /CS /G ID \x00\xff EI Q EMC', 'latin1');
+    const ops = tokenizeContent(new Uint8Array(src));
+    const names = ops.map((o) => o.op);
+    expect(names).toEqual(['BT', 'Tf', 'Tm', 'Tj', 'TJ', 'ET', 'BDC', 'q', 'BI', 'Q', 'EMC']);
+    const tj = ops[3]!;
+    expect(tj.operands[0]).toEqual({ kind: 'string', bytes: Uint8Array.from([0x61, 0x29, 0x62]) });
+    const TJ = ops[4]!.operands[0]!;
+    expect(TJ.kind).toBe('array');
+    if (TJ.kind === 'array') expect(TJ.items.map((i) => i.kind)).toEqual(['string', 'number', 'string']);
+    const bdc = ops[6]!.operands[1]!;
+    expect(bdc.kind).toBe('dict');
+    if (bdc.kind === 'dict') expect([...bdc.entries.keys()]).toEqual(['MCID', 'ActualText']);
+    const bi = ops[8]!;
+    expect(bi.inlineImage?.dataEnd! - bi.inlineImage?.dataStart!).toBe(2);
+    // Byte ranges round-trip to the original text.
+    expect(src.subarray(ops[1]!.start, ops[1]!.end).toString('latin1')).toBe('/F1 12 Tf');
+  });
+});
+
+describe('pruneUnreachable', () => {
+  it('drops objects nothing refers to', async () => {
+    const doc = await PDFDocument.create();
+    doc.addPage([100, 100]);
+    doc.context.register(doc.context.flateStream('orphan secret'));
+    const before = doc.context.enumerateIndirectObjects().length;
+    expect(pruneUnreachable(doc)).toBe(1);
+    expect(doc.context.enumerateIndirectObjects().length).toBe(before - 1);
+    const saved = Buffer.from(await doc.save({ useObjectStreams: false })).toString('latin1');
+    expect(saved).not.toContain('orphan');
+    expect((await PDFDocument.load(await doc.save())).getPageCount()).toBe(1);
+  });
+});
+
+
+
+/** Adds a raw 8-bit RGB image XObject (left half red, right half blue) and draws it at (x, y) with size w×h. */
+function addImage(doc: PDFDocument, page: ReturnType<PDFDocument['addPage']>, name: string, x: number, y: number, w: number, h: number, px = 8) {
+  const data = new Uint8Array(px * px * 3);
+  for (let r = 0; r < px; r++) for (let c = 0; c < px; c++) data.set(c < px / 2 ? [255, 0, 0] : [0, 0, 255], (r * px + c) * 3);
+  const stream = doc.context.flateStream(data, { Type: 'XObject', Subtype: 'Image', Width: px, Height: px, ColorSpace: 'DeviceRGB', BitsPerComponent: 8 });
+  const ref = doc.context.register(stream);
+  page.node.setXObject(PDFName.of(name), ref);
+  page.pushOperators(pushGraphicsState(), concatTransformationMatrix(w, 0, 0, h, x, y), drawObject(name), popGraphicsState());
+  return ref;
+}
+
+function imageStreams(doc: PDFDocument, index = 0): Array<{ name: string; pixels: Uint8Array; dict: PDFDict }> {
+  const xobjs = doc.getPage(index).node.Resources()?.lookup(PDFName.of('XObject'), PDFDict);
+  const out: Array<{ name: string; pixels: Uint8Array; dict: PDFDict }> = [];
+  if (!xobjs) return out;
+  for (const [k, v] of xobjs.entries()) {
+    const s = doc.context.lookup(v);
+    if (s instanceof PDFRawStream && String(s.dict.lookup(PDFName.of('Subtype'))) === '/Image') out.push({ name: k.decodeText(), pixels: decodePDFRawStream(s).decode(), dict: s.dict });
+  }
+  return out;
+}
+
+describe('redactDocument – images', () => {
+  it('zeroes only the covered pixels of a partially covered image and keeps the original out of the file', async () => {
+    const doc = await PDFDocument.create();
+    const page = doc.addPage([200, 200]);
+    addImage(doc, page, 'Im1', 50, 50, 80, 80); // image spans x 50–130, y 50–130
+    // Box covers the right half (blue) only.
+    const rects = new Map([[1, [{ x0: 90, y0: 40, x1: 140, y1: 140 }]]]);
+    const out = await redacted(doc, rects);
+    const after = await PDFDocument.load(out);
+    const images = imageStreams(after);
+    expect(images).toHaveLength(1);
+    expect(images[0]!.name).toMatch(/^RdImg/);
+    const px = images[0]!.pixels;
+    // Left half still red, right half zeroed, every row.
+    for (let r = 0; r < 8; r++) {
+      expect([...px.subarray((r * 8 + 0) * 3, (r * 8 + 1) * 3)]).toEqual([255, 0, 0]);
+      expect([...px.subarray((r * 8 + 3) * 3, (r * 8 + 4) * 3)]).toEqual([255, 0, 0]);
+      expect([...px.subarray((r * 8 + 4) * 3, (r * 8 + 5) * 3)]).toEqual([0, 0, 0]);
+      expect([...px.subarray((r * 8 + 7) * 3, (r * 8 + 8) * 3)]).toEqual([0, 0, 0]);
+    }
+    expect(pageContent(after)).toMatch(/\/RdImg\d+ Do/);
+    expect(pageContent(after)).not.toMatch(/\/Im1 Do/);
+  });
+
+  it('drops a fully covered image, including its object', async () => {
+    const doc = await PDFDocument.create();
+    const page = doc.addPage([200, 200]);
+    addImage(doc, page, 'Im1', 50, 50, 40, 40);
+    addImage(doc, page, 'Im2', 120, 120, 40, 40);
+    const before = (await PDFDocument.load(await doc.save())).context.enumerateIndirectObjects().length;
+    const out = await redacted(doc, new Map([[1, [{ x0: 45, y0: 45, x1: 95, y1: 95 }]]]));
+    const after = await PDFDocument.load(out);
+    expect(imageStreams(after).map((i) => i.name)).toEqual(['Im2']);
+    expect(pageContent(after)).not.toMatch(/\/Im1 Do/);
+    expect(after.context.enumerateIndirectObjects().length).toBe(before - 1);
+  });
+
+  it('removes images it cannot decode and reports a warning', async () => {
+    const doc = await PDFDocument.create();
+    const page = doc.addPage([200, 200]);
+    const jpx = doc.context.stream(new Uint8Array([1, 2, 3]), { Type: 'XObject', Subtype: 'Image', Width: 4, Height: 4, ColorSpace: 'DeviceRGB', BitsPerComponent: 8, Filter: 'JPXDecode' });
+    page.node.setXObject(PDFName.of('Jp'), doc.context.register(jpx));
+    page.pushOperators(pushGraphicsState(), concatTransformationMatrix(100, 0, 0, 100, 50, 50), drawObject('Jp'), popGraphicsState());
+    const warnings: string[] = [];
+    const out = await redacted(doc, new Map([[1, [{ x0: 100, y0: 100, x1: 200, y1: 200 }]]]), warnings);
+    expect(warnings).toEqual(['imageRemoved:1']);
+    expect(pageContent(await PDFDocument.load(out))).not.toMatch(/Do/);
+  });
+
+  it('undoes PNG predictors before editing samples', () => {
+    // Two rows, 3 bytes each (1 colour, 8 bpc), filter type 2 (Up) on the second row.
+    const raw = Uint8Array.from([0, 10, 20, 30, 2, 1, 1, 1]);
+    expect([...undoPredictor(raw, { predictor: 12, colors: 1, bpc: 8, columns: 3 })!]).toEqual([10, 20, 30, 11, 21, 31]);
+    expect(undoPredictor(raw, { predictor: 2, colors: 1, bpc: 4, columns: 3 })).toBeNull();
+  });
+});
+
+describe('redactDocument – form XObjects', () => {
+  it('redacts only the instance under the box and leaves other uses of the same form intact', async () => {
+    const src = await PDFDocument.create();
+    const font = await src.embedFont(StandardFonts.Helvetica);
+    src.addPage([100, 30]).drawText('SharedSecret', { x: 2, y: 10, size: 10, font });
+    const srcBytes = await src.save();
+    const doc = await PDFDocument.create();
+    const [embedded] = await doc.embedPdf(srcBytes);
+    const page = doc.addPage([300, 300]);
+    page.drawPage(embedded!, { x: 20, y: 200 });
+    page.drawPage(embedded!, { x: 20, y: 50 });
+    const rects = new Map([[1, [{ x0: 0, y0: 190, x1: 300, y1: 240 }]]]);
+    const out = await redacted(doc, rects);
+    const text = await textOf(out);
+    expect(text).toBe('SharedSecret'); // exactly one instance left
+    expect(await verify(out, rects)).toEqual([]);
+    const after = await PDFDocument.load(out);
+    const xobjs = after.getPage(0).node.Resources()!.lookup(PDFName.of('XObject'), PDFDict);
+    const names = [...xobjs.entries()].map(([k]) => k.decodeText());
+    expect(names.some((n) => n.startsWith('RdFm'))).toBe(true);
+    expect(names).toHaveLength(2);
+  });
+});
+
+describe('redactDocument – annotations and fields', () => {
+  it('removes annotations and form fields whose rectangle is hit, keeps the others', async () => {
+    const doc = await PDFDocument.create();
+    const page = doc.addPage([300, 300]);
+    const form = doc.getForm();
+    const secret = form.createTextField('secret');
+    secret.setText('hidden value');
+    secret.addToPage(page, { x: 20, y: 200, width: 100, height: 20 });
+    const open = form.createTextField('open');
+    open.setText('visible');
+    open.addToPage(page, { x: 20, y: 50, width: 100, height: 20 });
+    const link = doc.context.obj({ Type: 'Annot', Subtype: 'Link', Rect: [150, 200, 250, 220], A: { S: 'URI', URI: PDFString.of('https://example.com/secret') } });
+    page.node.addAnnot(doc.context.register(link));
+    const out = await redacted(doc, new Map([[1, [{ x0: 10, y0: 190, x1: 290, y1: 230 }]]]));
+    const after = await PDFDocument.load(out);
+    expect(after.getForm().getFields().map((f) => f.getName())).toEqual(['open']);
+    const annots = after.getPage(0).node.Annots()!;
+    expect(annots.size()).toBe(1);
+    expect(Buffer.from(out).toString('latin1')).not.toContain('example.com/secret');
+    expect(Buffer.from(out).toString('latin1')).not.toContain('hidden value');
+  });
+});
+
+describe('redactDocument – composite and odd fonts', () => {
+  /** Builds a page whose text uses a hand-made Type0/Identity-H font (no glyph outlines needed for extraction geometry). */
+  async function type0Doc(encodingName: string) {
+    const doc = await PDFDocument.create();
+    const page = doc.addPage([300, 100]);
+    const cid = doc.context.obj({
+      Type: 'Font', Subtype: 'CIDFontType2', BaseFont: 'Fake', CIDSystemInfo: { Registry: PDFString.of('Adobe'), Ordering: PDFString.of('Identity'), Supplement: 0 },
+      DW: 500, W: [1, [600, 600, 600]], FontDescriptor: { Type: 'FontDescriptor', FontName: 'Fake', Flags: 4, FontBBox: [0, -200, 1000, 900], Ascent: 900, Descent: -200, ItalicAngle: 0, CapHeight: 700, StemV: 80 },
+    });
+    const f0 = doc.context.obj({ Type: 'Font', Subtype: 'Type0', BaseFont: 'Fake', Encoding: encodingName, DescendantFonts: [doc.context.register(cid)] });
+    page.node.setFontDictionary(PDFName.of('F0'), doc.context.register(f0));
+    // Codes 1,2,3 (600 wide each → 12pt per glyph at size 20) then codes 4,5 (500 wide → 10pt each).
+    const stream = doc.context.flateStream('BT /F0 20 Tf 10 40 Td <00010002000300040005> Tj ET');
+    page.node.set(PDFName.of('Contents'), doc.context.register(stream));
+    return doc;
+  }
+
+  it('removes individual 2-byte codes under the box for Identity-H fonts', async () => {
+    const doc = await type0Doc('Identity-H');
+    // Glyphs at x: 10–22, 22–34, 34–46, 46–56, 56–66. Cover the middle one (34–46).
+    const out = await redacted(doc, new Map([[1, [{ x0: 35, y0: 30, x1: 45, y1: 60 }]]]));
+    const content = pageContent(await PDFDocument.load(out));
+    expect(content).toMatch(/\[<00010002> -600 <00040005>\] TJ/);
+  });
+
+  it('falls back to removing whole strings for CMaps it cannot measure, with a warning', async () => {
+    const doc = await type0Doc('UniJIS-UCS2-H');
+    const warnings: string[] = [];
+    const out = await redacted(doc, new Map([[1, [{ x0: 35, y0: 30, x1: 45, y1: 60 }]]]), warnings);
+    expect(warnings).toEqual(['unmeasurableText:1']);
+    expect(pageContent(await PDFDocument.load(out))).not.toMatch(/Tj|TJ/);
+  });
+
+  it('strips ActualText from marked content that lost glyphs', async () => {
+    const doc = await PDFDocument.create();
+    const page = doc.addPage([300, 100]);
+    const font = await doc.embedFont(StandardFonts.Helvetica);
+    const fontKey = page.node.newFontDictionaryKey('F');
+    page.node.setFontDictionary(fontKey, font.ref);
+    const stream = doc.context.flateStream(`/Span <</ActualText (Secret) /MCID 0>> BDC BT /${fontKey.decodeText()} 12 Tf 10 40 Td (Secret) Tj ET EMC`);
+    page.node.set(PDFName.of('Contents'), doc.context.register(stream));
+    const out = await redacted(doc, new Map([[1, [{ x0: 0, y0: 30, x1: 300, y1: 60 }]]]));
+    const content = pageContent(await PDFDocument.load(out));
+    expect(content).not.toContain('Secret');
+    expect(content).toMatch(/\/MCID 0/);
+  });
+});
+
+describe('flattenOverlays with redacting overlays', () => {
+  it('removes the covered text, draws the cover and keeps other overlays, also on rotated pages', async () => {
+    const doc = await PDFDocument.create();
+    const font = await doc.embedFont(StandardFonts.Helvetica);
+    const p1 = doc.addPage([400, 200]);
+    p1.drawText('Account 9988776655 active', { x: 50, y: 100, size: 12, font });
+    const p2 = doc.addPage([400, 200]);
+    p2.setRotation({ type: 'degrees', angle: 90 } as never);
+    p2.drawText('PIN 4321 ok', { x: 50, y: 100, size: 12, font });
+    const bytes = await doc.save();
+
+    const x0 = 50 + font.widthOfTextAtSize('Account ', 12);
+    const x1 = 50 + font.widthOfTextAtSize('Account 9988776655', 12);
+    const pinX0 = 50 + font.widthOfTextAtSize('PIN ', 12);
+    const pinX1 = 50 + font.widthOfTextAtSize('PIN 4321', 12);
+    let verified = 0;
+    const out = await flattenOverlays(bytes, [
+      // Page 1 is unrotated: displayed y = height - user y.
+      { id: 'a', page: 1, kind: 'rect', x: x0, y: 200 - 112, w: x1 - x0, h: 17, fill: '#000000', strokeWidth: 0, redact: true },
+      // Page 2 is rotated 90°: displayed (x, y) ↔ user (y, x).
+      { id: 'b', page: 2, kind: 'rect', x: 95, y: pinX0, w: 17, h: pinX1 - pinX0, fill: '#ffffff', strokeWidth: 0, redact: true },
+      // Typed over the redacted area, like whiteout does: must not trip the verifier.
+      { id: 'c', page: 1, kind: 'text', x: x0, y: 200 - 112, w: x1 - x0, h: 17, text: 'Added', fontSize: 12 },
+      { id: 'd', page: 1, kind: 'rect', x: 300, y: 150, w: 50, h: 20, color: '#ff0000', strokeWidth: 1 },
+    ], {
+      verifyRedaction: async (intermediate, redactions) => {
+        verified++;
+        expect([...redactions.keys()]).toEqual([1, 2]);
+        expect(await verify(intermediate, redactions)).toEqual([]);
+        expect(await textOf(intermediate, 1)).not.toContain('Added'); // overlays are drawn after the check
+      },
+    });
+    expect(verified).toBe(1);
+    const t1 = await textOf(out, 1);
+    expect(t1).not.toContain('9988776655');
+    expect(t1).toContain('Account');
+    expect(t1).toContain('active');
+    expect(t1).toContain('Added');
+    const t2 = await textOf(out, 2);
+    expect(t2).not.toContain('4321');
+    expect(t2).toContain('PIN');
+    expect(t2).toContain('ok');
+    const content = pageContent(await PDFDocument.load(out));
+    expect(content).toMatch(/re\s+f/); // the black cover is still drawn
+    expect(content).toMatch(/1 0 0 RG|1 0 0 rg/); // the ordinary red rectangle survived
+  });
+});

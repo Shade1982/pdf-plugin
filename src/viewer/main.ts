@@ -1,6 +1,9 @@
 import 'pdfjs-dist/web/pdf_viewer.css';
 import type { PDFDocumentProxy } from 'pdfjs-dist';
 import { applyPageOps, extractPages, flattenOverlays, insertPages, pdfPageCount, TEXT_PAD, type PageOp } from '../pdf/edit';
+import { RedactError, type Box, type RedactWarning } from '../pdf/redact';
+import type { DecodedPixels } from '../pdf/redact-image';
+import { verifyRedaction } from '../pdf/redact-verify';
 import type { PageBox } from '../pdf/geometry';
 import { $, el } from '../shared/dom';
 import { alignOffset, cssFont } from '../shared/fonts';
@@ -304,12 +307,66 @@ tools.onCrop = async (page, rect) => {
 
 // ---------- Saving ----------
 
-/** Current document with form values and overlays burnt in. */
+/**
+ * Current document with form values and overlays burnt in. Whiteout/black-out
+ * boxes remove the content underneath; the result is cross-checked with pdf.js
+ * and the export fails rather than produce a file that still carries the text.
+ */
 async function exportBytes(): Promise<Uint8Array> {
   if (!doc) throw new Error('No document');
   const hasFormChanges = doc.pdf.annotationStorage.size > 0;
   const base = hasFormChanges ? await doc.pdf.saveDocument() : doc.original;
-  return flattenOverlays(base, overlays.all(), { rasterizeText: rasterizeTextOverlay });
+  try {
+    return await flattenOverlays(base, overlays.all(), {
+      rasterizeText: rasterizeTextOverlay,
+      redact: { decodeJpeg, encodeJpeg, onWarning: reportRedactWarning },
+      verifyRedaction: checkRedaction,
+    });
+  } catch (e) {
+    if (e instanceof RedactError && e.reason === 'encrypted') throw new Error(t('redactEncrypted'));
+    throw e;
+  }
+}
+
+/** pdf.js cross-check: refuses the export if any text is still found under a redaction box. */
+async function checkRedaction(bytes: Uint8Array, redactions: Map<number, Box[]>): Promise<void> {
+  const check = await loadPdf(bytes);
+  try {
+    const failures = await verifyRedaction(check, redactions);
+    if (failures.length) throw new Error(t('redactVerifyFailed', failures.map((f) => f.page).join(', ')));
+  } finally {
+    await check.loadingTask.destroy();
+  }
+}
+
+function reportRedactWarning(w: RedactWarning): void {
+  const key = w.kind === 'imageRemoved' ? 'redactImageRemoved' : w.kind === 'inlineImageRemoved' ? 'redactInlineImageRemoved' : 'redactTextFallback';
+  toast(t(key, w.page), 'info', 6000);
+}
+
+async function decodeJpeg(bytes: Uint8Array): Promise<DecodedPixels> {
+  const bitmap = await createImageBitmap(new Blob([bytes as BlobPart], { type: 'image/jpeg' }));
+  try {
+    const canvas = el('canvas');
+    canvas.width = bitmap.width;
+    canvas.height = bitmap.height;
+    const ctx = canvas.getContext('2d')!;
+    ctx.drawImage(bitmap, 0, 0);
+    const { data } = ctx.getImageData(0, 0, canvas.width, canvas.height);
+    return { width: canvas.width, height: canvas.height, data };
+  } finally {
+    bitmap.close();
+  }
+}
+
+async function encodeJpeg(pixels: DecodedPixels): Promise<Uint8Array> {
+  const canvas = el('canvas');
+  canvas.width = pixels.width;
+  canvas.height = pixels.height;
+  canvas.getContext('2d')!.putImageData(new ImageData(pixels.data, pixels.width, pixels.height), 0, 0);
+  const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.95));
+  if (!blob) throw new Error('JPEG encoding failed');
+  return new Uint8Array(await blob.arrayBuffer());
 }
 
 async function rasterizeTextOverlay(ov: Overlay): Promise<string> {

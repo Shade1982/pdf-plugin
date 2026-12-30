@@ -12,7 +12,7 @@ tools the official Adobe extension lacks in the browser – most notably
 | --- | --- |
 | **Open & read PDFs** | Clicking any `.pdf` link (or a URL that serves `application/pdf`) opens it in PDF Studio. Also open local files, drag & drop, or use the toolbar popup. Zoom, rotate, page navigation, text selection and full‑text search. |
 | **Fill & Sign** | Interactive AcroForm fields are editable. Add free text and check marks anywhere. Place signatures or initials. |
-| **Edit** | **Whiteout & type over** – drag over existing text to cover it and type replacement text in a matching size (the practical equivalent of Acrobat's "Edit text"). Typed text can use Helvetica, Times or Courier with bold, italic, underline, strikethrough and left/centre/right alignment. Black‑out boxes, rectangles, ellipses, lines, arrows, freehand pen, insert images. Colour/fill/thickness/opacity options, undo/redo (`Ctrl+Z`/`Y`), single‑key tool shortcuts. |
+| **Edit** | **Whiteout & type over** – drag over existing text to cover it and type replacement text in a matching size (the practical equivalent of Acrobat's "Edit text"). Typed text can use Helvetica, Times or Courier with bold, italic, underline, strikethrough and left/centre/right alignment. **Black‑out (redaction)** – the text, images and annotations under a whiteout or black‑out box are *removed* from the saved file, not just painted over, so they can't be copied, searched or recovered (see [Redaction](#redaction)). Rectangles, ellipses, lines, arrows, freehand pen, insert images. Colour/fill/thickness/opacity options, undo/redo (`Ctrl+Z`/`Y`), single‑key tool shortcuts. |
 | **Markup** | Highlight, underline and strikethrough by selecting text; sticky‑note comments. Saved as real PDF annotations, so they show up (and can be edited/removed) in Acrobat and other readers. |
 | **Pages** | Thumbnail organiser: drag to reorder, rotate, delete, insert pages from other PDFs, extract pages to a new document, crop a page. Your edits follow their pages. |
 | **Headers, footers, watermark** | Page numbers (`{page} / {pages}`), date, file name, your name in header/footer slots; diagonal text watermark. |
@@ -27,6 +27,28 @@ tools the official Adobe extension lacks in the browser – most notably
 Rendering is done by [pdf.js](https://mozilla.github.io/pdf.js/); editing and
 merging by [pdf-lib](https://pdf-lib.js.org/). Everything runs locally in the
 browser – nothing is uploaded unless you configure an external AI endpoint.
+
+## Redaction
+
+Whiteout and black‑out boxes are real redactions: when you save, the content
+underneath is deleted from the PDF rather than hidden behind a rectangle.
+
+* Text is removed glyph by glyph (including invisible OCR text); the surrounding
+  text keeps its position. Images that are fully covered are deleted; partially
+  covered images have the covered pixels blanked. Annotations and form fields
+  under the box are deleted, `ActualText` alternatives are stripped, and objects
+  that are no longer referenced are dropped from the file.
+* The result is cross‑checked with pdf.js's own text extraction before the file
+  is written. If any text is still found under a box, saving fails with an error
+  instead of producing a file that merely looks redacted.
+* Anything that can't be processed safely is removed rather than left in place:
+  images in formats the browser can't decode (JPEG 2000, JBIG2, CCITT fax) and
+  text in fonts whose glyph widths can't be measured are deleted wholesale, and
+  you get a notice saying so.
+* Limitations: vector drawings that only *cross* a box are kept (they stay
+  covered by the box); document‑level data such as bookmarks, metadata and
+  embedded files are not inspected; encrypted documents can't be redacted –
+  remove the password first.
 
 ## Install
 

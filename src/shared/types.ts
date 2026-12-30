@@ -129,6 +129,8 @@ export interface Overlay {
   locked?: boolean;
   /** Groups related overlays so they can be removed together, e.g. "header". */
   group?: string;
+  /** Rect that also removes the page content underneath when saving (whiteout / black-out). */
+  redact?: boolean;
   /** Polyline points for ink/line/arrow, relative to (x, y) of the box. */
   points?: Point[];
   /** Text-markup rectangles (one per line fragment), in page coordinates. */
