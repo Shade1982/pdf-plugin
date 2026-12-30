@@ -32,13 +32,14 @@ BEWERKEN
 • Kop- en voetteksten, paginanummers en watermerken.
 
 SAMENVOEGEN
-• Voeg een willekeurig aantal PDF's samen, wijzig de volgorde en kies paginabereiken. Neem het document dat je bewerkt direct mee.
+• Voeg een willekeurig aantal PDF's samen, wijzig de volgorde en kies paginabereiken. Neem het document dat je bewerkt direct mee, of voeg PDF's toe uit je andere geopende tabbladen – zonder ze eerst op te slaan.
 
 AI-SAMENVATTING
 • Krijg een gestructureerde samenvatting (overzicht, kernpunten, actiepunten) via de ingebouwde AI van je browser, of koppel je eigen OpenAI-compatibele eindpunt (OpenAI, Azure OpenAI, Ollama, …).
 
 PRINTEN & OPSLAAN
 • Bij printen en opslaan worden ingevulde velden, handtekeningen en stempels in de PDF vastgelegd, zodat elke PDF-lezer ze toont.
+• Opslaan schrijft direct terug naar je bestand; Opslaan als laat je map en naam kiezen in het vertrouwde systeemvenster.
 
 PRIVACY
 • Alles draait lokaal in je browser. Geen accounts, geen tracking, geen servers. Documenttekst wordt alleen naar een AI-dienst gestuurd als je die zelf instelt. Zie het privacybeleid voor details.
