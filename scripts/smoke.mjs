@@ -8,6 +8,7 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { PDFDocument, StandardFonts } from 'pdf-lib';
 import { chromium } from 'playwright';
+import { exclusionRegex } from '../src/shared/pdf-handling.ts';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const dist = resolve(root, 'dist');
@@ -393,7 +394,9 @@ async function setSettings(patch) {
     const { settings = {} } = await chrome.storage.local.get('settings');
     await chrome.storage.local.set({ settings: { ...settings, ...patch } });
   }, patch);
-  // Wait until the background has re-applied the rule set.
+  // Wait until the background has re-applied the rule set. Ids alone are not
+  // enough: changing an exclusion's subdomain flag keeps id 100 and only
+  // swaps its regex, so compare the exclusion rules' content as well.
   const deadline = Date.now() + 5000;
   for (;;) {
     const [rules, cur] = await Promise.all([
@@ -404,8 +407,9 @@ async function setSettings(patch) {
     const mode = cur.pdfMode ?? 'smart';
     const exclusions = cur.excludedSites ?? [];
     const expected = mode === 'download' ? [] : [...(mode === 'always' ? [1, 2] : [2]), ...exclusions.map((_, i) => 100 + i)];
-    if (JSON.stringify(ids) === JSON.stringify(expected)) return;
-    if (Date.now() > deadline) throw new Error(`rules not updated: got ${ids} expected ${expected}`);
+    const exclusionsApplied = mode === 'download' || exclusions.every((x, i) => rules.find((r) => r.id === 100 + i)?.condition.regexFilter === exclusionRegex(x));
+    if (JSON.stringify(ids) === JSON.stringify(expected) && exclusionsApplied) return;
+    if (Date.now() > deadline) throw new Error(`rules not updated: got ${JSON.stringify(rules.map((r) => [r.id, r.condition.regexFilter]))} expected ids ${expected}`);
     await settle(100);
   }
 }
