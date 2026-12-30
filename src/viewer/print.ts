@@ -34,7 +34,8 @@ export async function printPdf(bytes: Uint8Array, onProgress?: (done: number, to
       // canvasContext forces main-thread rendering so toDataURL() works afterwards.
       await page.render({ canvasContext: ctx, canvas: null, viewport, intent: 'print' }).promise;
       const img = el('img', { alt: `Page ${i}` });
-      img.src = canvas.toDataURL('image/jpeg', 0.92);
+      // Lossless, like pdf.js' own print path: JPEG ringing around text is very visible on paper.
+      img.src = canvas.toDataURL('image/png');
       const wIn = viewport.width / PRINT_DPI;
       const hIn = viewport.height / PRINT_DPI;
       const wrap = el('div', { class: 'printPage', style: `width:${wIn}in;height:${hIn}in` }, [img]);

@@ -5,6 +5,7 @@ import { currentLocale, setLanguage, t } from '../src/shared/i18n';
 import en from '../src/locales/en.json';
 import nl from '../src/locales/nl.json';
 import { getBuiltinStamps, resolveStampContent } from '../src/shared/stamps';
+import { bytesToDataUrl, canEmbedVerbatim, inspectJpeg, MAX_EMBED_SIDE } from '../src/shared/image';
 import { hasPdfHeader } from '../src/shared/pdf-sniff';
 import { MAX_PLACE_WIDTH, MIN_PLACE_WIDTH, placeSize } from '../src/shared/signature';
 import { fileNameFromUrl, looksLikePdfUrl, parseFileParam } from '../src/shared/url';
@@ -132,5 +133,43 @@ describe('placeSize', () => {
     expect(placeSize({ width: 400, height: 100, placeWidth: 300 })).toEqual({ width: 300, height: 75 });
     expect(placeSize({ width: 400, height: 100, placeWidth: 1 }).width).toBe(MIN_PLACE_WIDTH);
     expect(placeSize({ width: 400, height: 100, placeWidth: 9999 }).width).toBe(MAX_PLACE_WIDTH);
+  });
+});
+
+describe('image embedding', () => {
+  // Minimal JPEG skeleton: SOI, optional APP1/Exif, SOF0 with the given component count, SOS.
+  const jpeg = (components: number, orientation?: number): Uint8Array => {
+    const parts: number[] = [0xff, 0xd8];
+    if (orientation !== undefined) {
+      // Big-endian TIFF header with a single IFD entry (0x0112 Orientation, SHORT, count 1).
+      const tiff = [0x4d, 0x4d, 0x00, 0x2a, 0x00, 0x00, 0x00, 0x08, 0x00, 0x01, 0x01, 0x12, 0x00, 0x03, 0x00, 0x00, 0x00, 0x01, 0x00, orientation, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00];
+      const body = [...'Exif\0\0'].map((c) => c.charCodeAt(0)).concat(tiff);
+      parts.push(0xff, 0xe1, (body.length + 2) >> 8, (body.length + 2) & 0xff, ...body);
+    }
+    parts.push(0xff, 0xc0, 0x00, 0x0b, 0x08, 0x00, 0x10, 0x00, 0x20, components, 0x01, 0x11, 0x00);
+    parts.push(0xff, 0xda, 0x00, 0x02);
+    return Uint8Array.from(parts);
+  };
+  const png = Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13]);
+
+  it('reads orientation and component count from JPEG markers', () => {
+    expect(inspectJpeg(jpeg(3))).toEqual({ orientation: 1, components: 3 });
+    expect(inspectJpeg(jpeg(3, 6))).toEqual({ orientation: 6, components: 3 });
+    expect(inspectJpeg(jpeg(4))).toEqual({ orientation: 1, components: 4 });
+    expect(inspectJpeg(png)).toBeNull();
+  });
+
+  it('only embeds verbatim what pdf-lib renders faithfully', () => {
+    expect(canEmbedVerbatim(jpeg(3), 100, 100)).toBe('image/jpeg');
+    expect(canEmbedVerbatim(jpeg(1), 100, 100)).toBe('image/jpeg');
+    expect(canEmbedVerbatim(png, 100, 100)).toBe('image/png');
+    expect(canEmbedVerbatim(jpeg(3, 6), 100, 100)).toBeNull(); // needs rotating
+    expect(canEmbedVerbatim(jpeg(4), 100, 100)).toBeNull(); // CMYK
+    expect(canEmbedVerbatim(png, MAX_EMBED_SIDE + 1, 100)).toBeNull(); // too big
+    expect(canEmbedVerbatim(Uint8Array.from([0x47, 0x49, 0x46, 0x38, 0x39, 0x61, 0, 0, 0, 0]), 10, 10)).toBeNull(); // GIF
+  });
+
+  it('builds a data URL from raw bytes', () => {
+    expect(bytesToDataUrl(Uint8Array.from([0xff, 0xd8, 0xff]), 'image/jpeg')).toBe('data:image/jpeg;base64,/9j/');
   });
 });

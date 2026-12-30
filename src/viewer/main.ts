@@ -6,6 +6,7 @@ import { $, el } from '../shared/dom';
 import { alignOffset, cssFont } from '../shared/fonts';
 import { putHandoff, takeHandoff } from '../shared/handoff';
 import { initI18n, localizeDom, t } from '../shared/i18n';
+import { imageFileToDataUrl } from '../shared/image';
 import { sendToBackground } from '../shared/messages';
 import { hasPdfHeader } from '../shared/pdf-sniff';
 import { placeSize } from '../shared/signature';
@@ -514,20 +515,11 @@ $('toolImage').addEventListener('click', async () => {
   const [file] = await pickFiles(imageInput);
   if (!file) return;
   try {
-    const bitmap = await createImageBitmap(file);
-    const maxSide = 2000;
-    const ratio = Math.min(1, maxSide / Math.max(bitmap.width, bitmap.height));
-    const canvas = el('canvas');
-    canvas.width = Math.round(bitmap.width * ratio);
-    canvas.height = Math.round(bitmap.height * ratio);
-    canvas.getContext('2d')!.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-    bitmap.close();
-    const isJpeg = file.type === 'image/jpeg';
-    const dataUrl = isJpeg ? canvas.toDataURL('image/jpeg', 0.92) : canvas.toDataURL('image/png');
+    const { dataUrl, width, height } = await imageFileToDataUrl(file);
     // Default to roughly half the page width.
     const box = overlays.pageBox(viewer.currentPageNumber);
-    const targetW = box ? Math.min(canvas.width * 0.75, box.width * 0.5) : 250;
-    tools.place({ dataUrl, width: targetW, height: (canvas.height / canvas.width) * targetW });
+    const targetW = box ? Math.min(width * 0.75, box.width * 0.5) : 250;
+    tools.place({ dataUrl, width: targetW, height: (height / width) * targetW });
     toast(t('placeImage'));
   } catch (e) {
     toast(t('imageFailed', (e as Error).message), 'error');
