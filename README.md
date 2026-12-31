@@ -12,7 +12,7 @@ tools the official Adobe extension lacks in the browser – most notably
 | --- | --- |
 | **Open & read PDFs** | Clicking any `.pdf` link (or a URL that serves `application/pdf`) opens it in PDF Studio. Also open local files, drag & drop, or use the toolbar popup. Zoom, rotate, page navigation, text selection and full‑text search. |
 | **Fill & Sign** | Interactive AcroForm fields are editable. Add free text and check marks anywhere. Place signatures or initials. |
-| **Edit** | **Whiteout & type over** – drag over existing text and type the replacement: it is set in the **document's own font**, at the original size, baseline and colour, so the edit is inconspicuous (the practical equivalent of Acrobat's "Edit text"; see [Replacing text](#replacing-text)). Typed text can otherwise use Helvetica, Times, Courier or bundled open-source twins of Arial, Times New Roman, Courier New, Calibri, Cambria and Georgia, with bold, italic, underline, strikethrough and left/centre/right alignment. **Black‑out (redaction)** – the text, images and annotations under a whiteout or black‑out box are *removed* from the saved file, not just painted over, so they can't be copied, searched or recovered (see [Redaction](#redaction)). Rectangles, ellipses, lines, arrows, freehand pen, insert images. Colour/fill/thickness/opacity options, undo/redo (`Ctrl+Z`/`Y`), single‑key tool shortcuts. |
+| **Edit** | **Whiteout & type over** – drag over existing text and type the replacement: it is set in the **document's own font**, at the original size, baseline and colour, so the edit is inconspicuous (the practical equivalent of Acrobat's "Edit text"; see [Replacing text](#replacing-text)). Typed text can otherwise use Helvetica, Times, Courier, bundled open-source twins of Arial, Times New Roman, Courier New, Calibri, Cambria and Georgia, or any font installed on your computer, with bold, italic, underline, strikethrough and left/centre/right alignment. **Redaction** – the text, images, drawings and annotations under a whiteout or black‑out box are *removed* from the saved file, not just painted over. Redact from a text selection, every match of a search, or by pattern (IBAN, BSN, e‑mail, phone, card numbers, dates); review a summary before saving (see [Redaction](#redaction)). Rectangles, ellipses, lines, arrows, freehand pen, insert images. Colour/fill/thickness/opacity options, undo/redo (`Ctrl+Z`/`Y`), single‑key tool shortcuts. |
 | **Markup** | Highlight, underline and strikethrough by selecting text; sticky‑note comments. Saved as real PDF annotations, so they show up (and can be edited/removed) in Acrobat and other readers. |
 | **Pages** | Thumbnail organiser: drag to reorder, rotate, delete, insert pages from other PDFs, extract pages to a new document, crop a page. Your edits follow their pages. |
 | **Headers, footers, watermark** | Page numbers (`{page} / {pages}`), date, file name, your name in header/footer slots; diagonal text watermark. |
@@ -22,7 +22,7 @@ tools the official Adobe extension lacks in the browser – most notably
 | **AI summary** | Uses the browser's built‑in AI (Edge/Chrome Prompt or Summarizer API) when available, otherwise any OpenAI‑compatible endpoint (OpenAI, Azure OpenAI, Ollama, LM Studio…) that you configure. Streams the result; copy as Markdown. |
 | **Print** | Prints the document *with* your filled fields, signatures and stamps, honouring mixed page sizes/orientations. |
 | **Languages** | English and Dutch (Nederlands). Follows the browser/OS language automatically, with a manual switch in Settings. Covers the UI, built‑in stamp texts (APPROVED → GOEDGEKEURD…), date formatting and the AI summary language. |
-| **Save / Save as** | Desktop‑style saving: *Save as* opens the operating system's own dialog so you pick the folder and name; afterwards *Save* writes straight back to that file. Files opened through the Open dialog or dropped onto the viewer are overwritten in place. The saved copy is flattened – form values, text, check marks, signatures and stamps are burnt into the PDF so they show in any reader. |
+| **Save / Save as** | Files saved by PDF Studio reopen with their edits still editable (see [Re‑editable files](#re-editable-files)). Desktop‑style saving: *Save as* opens the operating system's own dialog so you pick the folder and name; afterwards *Save* writes straight back to that file. Files opened through the Open dialog or dropped onto the viewer are overwritten in place. The saved copy is flattened – form values, text, check marks, signatures and stamps are burnt into the PDF so they show in any reader. |
 
 Rendering is done by [pdf.js](https://mozilla.github.io/pdf.js/); editing and
 merging by [pdf-lib](https://pdf-lib.js.org/). Everything runs locally in the
@@ -57,22 +57,50 @@ glyphs already look different while you type.
 Whiteout and black‑out boxes are real redactions: when you save, the content
 underneath is deleted from the PDF rather than hidden behind a rectangle.
 
+**Marking what to redact**
+
+* Drag a black‑out (`B`) or whiteout (`W`) box.
+* Select text and right‑click → *Redact selection*, *Replace text…* or *Redact
+  all occurrences of …*.
+* In the find bar (`Ctrl+F`): **Redact all** / **Replace all…** for every match
+  in the document; replacements are typed in the document's own font.
+* *Document → Redact by pattern…* finds IBANs, Dutch BSNs, e‑mail addresses,
+  phone numbers, payment‑card numbers and dates (numbers are validated with
+  their check digits), lets you review the list, and marks them.
+
+Marks show a red dashed outline until they are applied. On save, a summary
+lists per page what will be removed (characters, images, drawings,
+annotations, form fields) before anything is written.
+
+**What happens on save**
+
 * Text is removed glyph by glyph (including invisible OCR text); the surrounding
   text keeps its position. Images that are fully covered are deleted; partially
-  covered images have the covered pixels blanked. Annotations and form fields
-  under the box are deleted, `ActualText` alternatives are stripped, and objects
-  that are no longer referenced are dropped from the file.
-* The result is cross‑checked with pdf.js's own text extraction before the file
-  is written. If any text is still found under a box, saving fails with an error
-  instead of producing a file that merely looks redacted.
+  covered images have the covered pixels blanked. Vector drawings that cross a
+  box are cut at the box edge. Annotations and form fields under the box are
+  deleted, `ActualText` alternatives are stripped, and objects that are no
+  longer referenced are dropped from the file.
+* By default (Settings → *Saving*) hidden information goes too: document
+  metadata, bookmarks, attachments and scripts.
+* The result is cross‑checked glyph by glyph with pdf.js's own font engine
+  before the file is written. If any glyph is still found under a box, saving
+  fails with an error instead of producing a file that merely looks redacted.
 * Anything that can't be processed safely is removed rather than left in place:
   images in formats the browser can't decode (JPEG 2000, JBIG2, CCITT fax) and
   text in fonts whose glyph widths can't be measured are deleted wholesale, and
   you get a notice saying so.
-* Limitations: vector drawings that only *cross* a box are kept (they stay
-  covered by the box); document‑level data such as bookmarks, metadata and
-  embedded files are not inspected; encrypted documents can't be redacted –
+* Limitations: document‑level data outside the page (e.g. the structure tree
+  text of other pages) is not inspected; encrypted documents can't be redacted –
   remove the password first.
+
+## Re‑editable files
+
+With *Keep edits editable* (Settings → *Saving*, on by default) a saved file
+also carries your edits – text boxes, stamps, signatures, headers – and a copy
+of the document underneath, so opening it again in PDF Studio brings everything
+back movable and editable. Other readers simply see the flattened result.
+Redactions are applied to the embedded copy as well, so they remain final. The
+copy roughly doubles the file size; it is skipped for documents over 40 MB.
 
 ## Install
 

@@ -42,7 +42,8 @@ import { ANNOTATION_KINDS, SHAPE_KINDS, type Overlay, type Point } from '../shar
 import { BUNDLED_FONTS, alignOffset, isBundledFamily, standardFamilyOf, type BundledFamily, type DocFontInfo, type StandardFamily } from '../shared/fonts';
 import { loadDocFont, siblingFonts, type DocFont } from './doc-font';
 import { displayedRectToPdf, normalizeRotation, type PageBox, type Rect } from './geometry';
-import { pruneUnreachable, redactDocument, type Box, type FontUse, type RedactOptions } from './redact';
+import { attachEdits, overlaysForRecord, removeEdits } from './edits-record';
+import { pruneUnreachable, redactDocument, stripHiddenInfo, type Box, type FontUse, type HiddenInfoReport, type PageStats, type RedactOptions } from './redact';
 
 export interface FlattenOptions {
   /** Fallback used when text can't be encoded in the standard fonts (e.g. non-Latin). */
@@ -56,12 +57,23 @@ export interface FlattenOptions {
    * overlays are drawn on top; should throw to abort the export. Receives user-space boxes per page.
    */
   verifyRedaction?: (bytes: Uint8Array, redactions: Map<number, Box[]>) => Promise<void>;
+  /** Also strip document metadata, bookmarks, attachments and scripts (see `stripHiddenInfo`). */
+  stripHiddenInfo?: boolean;
+  /** Embed the pre-overlay document and the overlays so the file can be reopened for editing. */
+  keepEditable?: boolean;
+  /** Receives what the redaction removed, after content removal and before overlays are drawn. */
+  onRedactionSummary?: (summary: RedactionSummary) => void;
   /** Supplies the bytes of a bundled font (public/fonts) so it can be embedded; null when unavailable. */
   loadFont?: (family: BundledFamily, bold: boolean, italic: boolean) => Promise<Uint8Array | null>;
   /** Supplies the same font from the computer's font store, if installed and embeddable. */
   loadInstalledFont?: (font: DocFontInfo) => Promise<{ bytes: Uint8Array; subsetAllowed: boolean; name: string } | null>;
   /** Reports characters that had to be drawn in a stand-in font because the requested font lacks them. */
   onTextFallback?: (info: TextFallback) => void;
+}
+
+export interface RedactionSummary {
+  pages: PageStats[];
+  hiddenInfo: HiddenInfoReport | null;
 }
 
 export interface TextFallback {
@@ -400,7 +412,7 @@ function redactionBoxes(pages: PDFPage[], overlays: Overlay[]): { byPage: Map<nu
  * form-field values must already be present in `pdfBytes`.
  */
 export async function flattenOverlays(pdfBytes: Uint8Array, overlays: Overlay[], options: FlattenOptions = {}): Promise<Uint8Array> {
-  if (!overlays.length) return pdfBytes;
+  if (!overlays.length && !options.stripHiddenInfo) return pdfBytes;
   const useAnnotations = options.annotations ?? true;
   const doc = await PDFDocument.load(pdfBytes, { ignoreEncryption: true, updateMetadata: false });
   const pages = doc.getPages();
@@ -408,15 +420,30 @@ export async function flattenOverlays(pdfBytes: Uint8Array, overlays: Overlay[],
   // Remove the content under whiteout/black-out boxes before anything new is drawn on top.
   const redactions = redactionBoxes(pages, overlays);
   let removedFonts = new Map<Box, FontUse[]>();
+  let hiddenInfo: HiddenInfoReport | null = null;
+  if (options.stripHiddenInfo) hiddenInfo = stripHiddenInfo(doc);
+  // A stale record from an earlier save must never be written again (nor end up inside the new one).
+  removeEdits(doc);
+  // Orphaned objects (replaced content streams, removed images, metadata, old records) would
+  // otherwise still be serialised, both into the re-editable snapshot and into the output.
+  const purge = redactions.byPage.size > 0 || hiddenInfo !== null || !!options.keepEditable;
   if (redactions.byPage.size) {
-    removedFonts = (await redactDocument(doc, redactions.byPage, options.redact)).fonts;
+    const result = await redactDocument(doc, redactions.byPage, options.redact);
+    removedFonts = result.fonts;
+    options.onRedactionSummary?.({ pages: result.stats, hiddenInfo });
+    pruneUnreachable(doc);
     // getForm() during redaction primes pdf-lib's form cache; never let save() regenerate appearances.
     if (options.verifyRedaction) await options.verifyRedaction(await doc.save({ useObjectStreams: false, updateFieldAppearances: false }), redactions.byPage);
+  } else {
+    if (hiddenInfo) options.onRedactionSummary?.({ pages: [], hiddenInfo });
+    if (purge) pruneUnreachable(doc);
   }
   const text = new TextWriter(doc, options, (ov) => {
     const box = redactions.byOverlay.get(ov);
     return box ? (removedFonts.get(box) ?? []) : [];
   });
+  // Snapshot for re-editing: redactions applied, nothing drawn yet.
+  const editableBase = options.keepEditable ? await doc.save({ useObjectStreams: false, updateFieldAppearances: false }) : null;
 
   const imageCache = new Map<string, PDFImage>();
 
@@ -492,7 +519,8 @@ export async function flattenOverlays(pdfBytes: Uint8Array, overlays: Overlay[],
     }
   }
 
-  if (redactions.byPage.size) pruneUnreachable(doc);
+  if (purge) pruneUnreachable(doc);
+  if (editableBase) attachEdits(doc, editableBase, overlaysForRecord(overlays));
   return doc.save({ useObjectStreams: false, updateFieldAppearances: false });
 }
 
@@ -640,7 +668,13 @@ class TextWriter {
     const chain: ChainEntry[] = [];
     const family = ov.fontFamily ?? 'helvetica';
     if (family === 'document') {
-      const uses = this.removedFonts(ov);
+      let uses = this.removedFonts(ov);
+      if (!uses.length && ov.docFont?.name && ov.docFont.source !== 'installed') {
+        // No redaction this time (e.g. a reopened file): find the document's copies of the font by name.
+        const byName = this.siblings.get(ov.docFont.name) ?? siblingFonts(this.doc, ov.docFont.name, this.doc.context.obj({}));
+        this.siblings.set(ov.docFont.name, byName);
+        uses = byName.map((f) => ({ dict: f.dict, ref: f.ref, glyphs: 0, size: 0 }));
+      }
       const primary = uses.length ? this.docSource(uses[0]!.dict, uses[0]!.ref) : null;
       if (primary) {
         chain.push(primary);
@@ -652,15 +686,15 @@ class TextWriter {
           const src = this.docSource(sib.dict, sib.ref);
           if (src) chain.push(src);
         }
-        // Other fonts that also drew glyphs under the box (e.g. a bold label next to the value).
-        for (const use of uses.slice(1)) {
-          const src = this.docSource(use.dict, use.ref);
-          if (src && !chain.includes(src)) chain.push(src);
-        }
       }
-      // The real font from this computer beats a look-alike.
+      // The real font from this computer beats a look-alike – and another weight of the document font.
       const docFont = ov.docFont;
       if (docFont?.name) chain.push(() => this.installedSource(docFont));
+      // Other fonts that also drew glyphs under the box (e.g. a bold label next to the value).
+      for (const use of uses.slice(1)) {
+        const src = this.docSource(use.dict, use.ref);
+        if (src && !chain.includes(src)) chain.push(src);
+      }
       const twin = docFont?.twin;
       if (twin) chain.push(() => this.libSource(twin, !!ov.bold, !!ov.italic));
     } else if (isBundledFamily(family)) {

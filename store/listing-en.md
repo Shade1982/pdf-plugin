@@ -26,7 +26,8 @@ DYNAMIC STAMPS
 
 EDIT
 • Whiteout & type over: drag across text and type the replacement – set in the document's own font, size and position, so the edit is inconspicuous. Other text can use Helvetica, Times, Courier or bundled look-alikes of Arial, Times New Roman, Courier New, Calibri, Cambria and Georgia, with bold, italic, underline, strikethrough and alignment.
-• Redaction: text, images and annotations under a black-out or whiteout box are removed from the saved file, not just hidden – nothing to copy, search or recover. The result is verified before saving.
+• Redaction: text, images, drawings and annotations under a black-out or whiteout box are removed from the saved file, not just hidden – nothing to copy, search or recover. Redact a text selection, every match of a search, or by pattern (IBAN, BSN, e-mail, phone and card numbers, dates). A summary shows what will be removed; the result is verified before saving, and hidden information (metadata, bookmarks, attachments, scripts) can go too.
+• Files you save reopen in PDF Studio with your edits still editable.
 • Rectangles, ellipses, lines, arrows, freehand pen, insert images; undo/redo.
 • Highlight, underline, strikethrough and sticky notes – saved as real PDF annotations that other readers show too.
 • Organise pages: reorder, rotate, delete, insert from another PDF, extract, crop.

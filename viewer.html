@@ -80,6 +80,8 @@
             <hr />
             <button id="btnHeaderFooter"><i>≡</i><span data-i18n="headerFooter">Header, footer &amp; page numbers…</span></button>
             <button id="btnWatermark"><i>◈</i><span data-i18n="watermark">Watermark…</span></button>
+            <hr />
+            <button id="btnRedactPatterns"><i>⬛</i><span data-i18n="redactPatterns">Redact by pattern…</span></button>
           </div>
         </div>
         <button id="btnUndo" class="tb icon" data-i18n-title="undo" disabled>↶</button>
@@ -125,6 +127,7 @@
       <label class="opt opt-fontfamily"><span data-i18n="optFont">Font</span>
         <select id="optFontFamily">
           <option value="document" id="optFontDocument" data-i18n="fontDocument" hidden>Document font</option>
+          <option value="installed" id="optFontInstalled" data-i18n="fontInstalled">Installed font…</option>
           <option value="helvetica" style="font-family: Helvetica, Arial, sans-serif">Helvetica</option>
           <option value="times" style="font-family: 'Times New Roman', Times, serif">Times</option>
           <option value="courier" style="font-family: 'Courier New', Courier, monospace">Courier</option>
@@ -163,6 +166,8 @@
       <button id="findNext" class="tb icon" data-i18n-title="findNext">▼</button>
       <label><input id="findCase" type="checkbox" /> <span data-i18n="findMatchCase">Match case</span></label>
       <span id="findStatus" class="find-status"></span>
+      <button id="findRedactAll" class="tb" data-i18n-title="findRedactAllTitle" data-i18n="findRedactAll">Redact all</button>
+      <button id="findReplaceAll" class="tb" data-i18n-title="findReplaceAllTitle" data-i18n="findReplaceAll">Replace all…</button>
       <button id="findClose" class="tb icon" data-i18n-title="close">✕</button>
     </div>
 

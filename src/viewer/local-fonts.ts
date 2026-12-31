@@ -104,6 +104,30 @@ export function previewFamily(font: InstalledFont): string | null {
   }
 }
 
+export interface InstalledFace {
+  postscriptName: string;
+  family: string;
+  style: string;
+  fullName: string;
+}
+
+/** All installed faces (asks for permission the first time); empty when unsupported or declined. */
+export async function listInstalledFonts(): Promise<InstalledFace[]> {
+  if (!localFontsSupported() || denied) return [];
+  try {
+    const all = await window.queryLocalFonts!();
+    return all.map((f) => ({ postscriptName: f.postscriptName, family: f.family, style: f.style, fullName: f.fullName }));
+  } catch {
+    try {
+      const status = await navigator.permissions.query({ name: 'local-fonts' as PermissionName });
+      if (status.state === 'denied') denied = true;
+    } catch {
+      // ignore
+    }
+    return [];
+  }
+}
+
 /** PostScript names worth trying for a PDF font name (subset prefix already stripped). */
 export function candidateNames(pdfFontName: string, bold: boolean, italic: boolean): string[] {
   const names = new Set<string>();

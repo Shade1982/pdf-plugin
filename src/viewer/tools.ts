@@ -148,18 +148,17 @@ export class ToolController {
     );
   }
 
-  /** Converts the current text selection into highlight/underline/strikeout overlays (one per page). */
-  applyMarkupToSelection(): boolean {
-    if (!MARKUP_TOOLS.has(this.tool)) return false;
+  /** Page-space line rectangles of the current text selection inside the viewer, per page (merged per line). */
+  selectionQuads(): Map<number, Rect[]> | null {
     const sel = document.getSelection();
-    if (!sel || sel.isCollapsed || sel.rangeCount === 0) return false;
+    if (!sel || sel.isCollapsed || sel.rangeCount === 0) return null;
     const range = sel.getRangeAt(0);
     const anchor = range.commonAncestorContainer;
     const anchorEl = anchor.nodeType === Node.ELEMENT_NODE ? (anchor as Element) : anchor.parentElement;
-    if (!anchorEl?.closest('.pdfViewer')) return false;
+    if (!anchorEl?.closest('.pdfViewer')) return null;
     const rects = [...range.getClientRects()].filter((r) => r.width > 1 && r.height > 1);
-    if (!rects.length) return false;
-    const byPage = new Map<number, Array<{ x: number; y: number; w: number; h: number }>>();
+    if (!rects.length) return null;
+    const byPage = new Map<number, Rect[]>();
     for (const r of rects) {
       const cx = r.left + 1, cy = r.top + r.height / 2;
       const hit = this.overlays.pointFromClient(cx, cy);
@@ -171,10 +170,37 @@ export class ToolController {
       list.push(quad);
       byPage.set(hit.page, list);
     }
-    if (!byPage.size) return false;
+    if (!byPage.size) return null;
+    for (const [page, quads] of byPage) byPage.set(page, mergeQuads(quads));
+    return byPage;
+  }
+
+  /** Black-out boxes over the given page rectangles (redacted on save). */
+  redactRects(page: number, rects: Rect[]): void {
+    for (const r of rects) {
+      if (r.w < 0.5 || r.h < 0.5) continue;
+      this.overlays.add({ page, kind: 'rect', x: r.x, y: r.y, w: r.w, h: r.h, fill: '#000000', strokeWidth: 0, redact: true }, { select: false });
+    }
+  }
+
+  /** Whiteout boxes over the given rectangles, pre-filled with `text` (first one focused when no text). */
+  async replaceRects(page: number, rects: Rect[], text?: string): Promise<void> {
+    let first = true;
+    for (const r of rects) {
+      if (r.w < 0.5 || r.h < 0.5) continue;
+      await this.createWhiteout(page, r, this.style.color, { text, focus: first && text === undefined });
+      first = false;
+    }
+  }
+
+  /** Converts the current text selection into highlight/underline/strikeout overlays (one per page). */
+  applyMarkupToSelection(): boolean {
+    if (!MARKUP_TOOLS.has(this.tool)) return false;
+    const sel = document.getSelection();
+    const byPage = this.selectionQuads();
+    if (!sel || !byPage) return false;
     const kind = this.tool as OverlayKind;
-    for (const [page, quads] of byPage) {
-      const merged = mergeQuads(quads);
+    for (const [page, merged] of byPage) {
       const minX = Math.min(...merged.map((q) => q.x));
       const minY = Math.min(...merged.map((q) => q.y));
       const maxX = Math.max(...merged.map((q) => q.x + q.w));
@@ -319,15 +345,17 @@ export class ToolController {
    * takes over its font, size, baseline and colour so the replacement is inconspicuous; otherwise
    * it uses the typography chosen in the options bar and a size derived from the box height.
    */
-  private async createWhiteout(page: number, r: Rect, color: string): Promise<void> {
+  async createWhiteout(page: number, r: Rect, color: string, opts: { text?: string; focus?: boolean } = {}): Promise<Overlay> {
     let id: string | null = null;
     const update = (patch: Partial<Overlay>) => {
       if (id) this.overlays.update(id, patch, { history: false });
     };
     const detected = (await this.detectText?.(page, r, update).catch(() => null)) ?? null;
     const fontSize = Math.max(6, Math.min(72, Math.round(r.h * 0.72)));
-    const base: Omit<Overlay, 'id'> = { page, kind: 'text', x: r.x, y: r.y, w: r.w, h: r.h, text: '', fontSize, color, fill: '#ffffff', redact: true, ...textStyleOf(this.style) };
-    id = this.overlays.add(detected ? { ...base, ...detected, fontFamily: 'document' } : base, { focus: true }).id;
+    const base: Omit<Overlay, 'id'> = { page, kind: 'text', x: r.x, y: r.y, w: r.w, h: r.h, text: opts.text ?? '', fontSize, color, fill: '#ffffff', redact: true, ...textStyleOf(this.style) };
+    const ov = this.overlays.add(detected ? { ...base, ...detected, fontFamily: 'document' } : base, { focus: opts.focus ?? true, select: opts.focus ?? true });
+    id = ov.id;
+    return ov;
   }
 
   private createFromDrag(tool: Tool, page: number, start: Point, end: Point, inkPoints: Point[]) {

@@ -1,7 +1,7 @@
 import type { PageOp } from '../pdf/edit';
 import { displayedSize, type PageBox, type Rect } from '../pdf/geometry';
 import { $, el } from '../shared/dom';
-import { isFontFamily, type TextAlign } from '../shared/fonts';
+import { isFontFamily, type DocFontInfo, type TextAlign } from '../shared/fonts';
 import { t } from '../shared/i18n';
 import { updateSignature } from '../shared/storage';
 import type { Overlay, Point } from '../shared/types';
@@ -55,7 +55,17 @@ const STYLE_TOGGLES: Record<StyleToggle, string> = { bold: 'optBold', italic: 'o
  * The secondary bar under the toolbar: shows colour/fill/thickness/opacity/size
  * for the active tool, and edits the selected overlay when one is selected.
  */
+export interface InstalledFontChoice {
+  docFont: DocFontInfo;
+  bold: boolean;
+  italic: boolean;
+  label: string;
+}
+
 export class ToolOptionsBar {
+  /** Opens the installed-font picker; set by the viewer when the browser supports it. */
+  pickInstalledFont: (() => Promise<InstalledFontChoice | null>) | null = null;
+  private installedChoice: InstalledFontChoice | null = null;
   private root = $('toolOptions');
   private colors = $('optColors');
   private custom = $<HTMLInputElement>('optColorCustom');
@@ -100,8 +110,21 @@ export class ToolOptionsBar {
       this.tools.style.fontSize = v;
       this.apply({ fontSize: v });
     });
-    this.family.addEventListener('change', () => {
+    this.family.addEventListener('change', async () => {
       const v = this.family.value;
+      if (v === 'installed') {
+        const picked = await this.pickInstalledFont?.();
+        if (picked) {
+          this.installedChoice = picked;
+          this.tools.style.fontFamily = 'document';
+          this.tools.style.bold = picked.bold;
+          this.tools.style.italic = picked.italic;
+          this.apply({ fontFamily: 'document', docFont: picked.docFont, bold: picked.bold, italic: picked.italic });
+        }
+        this.refreshFamilySelect();
+        this.refocusEditor();
+        return;
+      }
       if (!isFontFamily(v)) return;
       if (v !== 'document') this.tools.style.fontFamily = v; // only meaningful for the selected whiteout
       this.apply({ fontFamily: v });
@@ -243,6 +266,21 @@ export class ToolOptionsBar {
     });
   }
 
+  /** Labels the "Document font" / "Installed font…" options for the current overlay or tool. */
+  private refreshFamilySelect(docFontVisible?: boolean) {
+    const docOption = this.family.querySelector<HTMLOptionElement>('#optFontDocument');
+    const installedOption = this.family.querySelector<HTMLOptionElement>('#optFontInstalled');
+    const df = this.editing?.docFont ?? (this.editing ? undefined : this.installedChoice?.docFont);
+    if (docOption) {
+      const visible = docFontVisible ?? (!!df && this.family.value === 'document');
+      docOption.hidden = !visible && df?.source !== 'installed';
+      const name = df?.name;
+      docOption.textContent = df?.source === 'installed' ? t('fontInstalledChosen', name ?? '') : name ? `${t('fontDocument')} (${name})` : t('fontDocument');
+    }
+    if (installedOption) installedOption.hidden = !this.pickInstalledFont;
+    if (this.family.value === 'installed') this.family.value = df ? 'document' : String(this.tools.style.fontFamily);
+  }
+
   private render(vis: OptionVisibility, style: ToolStyle) {
     this.root.classList.remove('hidden');
     this.root.querySelector('.opt-color')!.classList.toggle('hidden', !vis.color);
@@ -251,12 +289,7 @@ export class ToolOptionsBar {
     this.root.querySelector('.opt-opacity')!.classList.toggle('hidden', !vis.opacity);
     this.root.querySelector('.opt-font')!.classList.toggle('hidden', !vis.font);
     this.root.querySelectorAll('.opt-fontfamily, .opt-textstyle, .opt-align').forEach((n) => n.classList.toggle('hidden', !vis.typography));
-    const docOption = this.family.querySelector<HTMLOptionElement>('#optFontDocument');
-    if (docOption) {
-      docOption.hidden = !vis.docFont;
-      const name = this.editing?.docFont?.name;
-      docOption.textContent = name ? `${t('fontDocument')} (${name})` : t('fontDocument');
-    }
+    this.refreshFamilySelect(vis.docFont);
     this.sigSize.classList.toggle('hidden', !vis.sigSize);
     this.colors.querySelectorAll('button').forEach((b) => b.classList.toggle('active', b.title === style.color));
     this.custom.value = /^#[0-9a-f]{6}$/i.test(style.color) ? style.color : '#000000';

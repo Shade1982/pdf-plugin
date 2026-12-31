@@ -1043,6 +1043,153 @@
   "redactPathKept": {
     "message": "Page $1: a drawing (vector graphic, outlined text or signature stroke) extends beyond a black-out box; it is covered but not removed. Enlarge the box to cover it entirely if it must go."
   },
+  "ctxRedactSelection": {
+    "message": "Redact selection"
+  },
+  "ctxReplaceSelection": {
+    "message": "Replace text…"
+  },
+  "ctxRedactAllOccurrences": {
+    "message": "Redact all occurrences of “$1”"
+  },
+  "redactMarked": {
+    "message": "$1 area(s) marked for redaction – applied when you save."
+  },
+  "findRedactAll": {
+    "message": "Redact all"
+  },
+  "findRedactAllTitle": {
+    "message": "Mark every match for redaction (removed from the file when you save)"
+  },
+  "findReplaceAll": {
+    "message": "Replace all…"
+  },
+  "findReplaceAllTitle": {
+    "message": "Replace every match with other text, in the document’s font"
+  },
+  "findRedactAllConfirm": {
+    "message": "Mark $1 occurrence(s) of “$2” for redaction? The text is removed from the file when you save."
+  },
+  "findReplaceAllPrompt": {
+    "message": "Replace $1 occurrence(s) of “$2” with:"
+  },
+  "replaceMarked": {
+    "message": "$1 replacement(s) placed – check them, then save."
+  },
+  "searchProgress": {
+    "message": "Searching… page $1 of $2"
+  },
+  "optSaving": {
+    "message": "Saving"
+  },
+  "optKeepEditable": {
+    "message": "Keep edits editable: embed them in the saved file so it can be reopened and changed in PDF Studio (makes files larger)"
+  },
+  "optStripHiddenInfo": {
+    "message": "When redacting, also remove hidden information (metadata, bookmarks, attachments, scripts)"
+  },
+  "redactPendingTitle": {
+    "message": "Marked for redaction – the content underneath is removed when you save"
+  },
+  "redactConfirmTitle": {
+    "message": "Apply redactions"
+  },
+  "redactConfirmIntro": {
+    "message": "The following will be permanently removed from the saved file:"
+  },
+  "redactConfirmPage": {
+    "message": "Page $1"
+  },
+  "redactSumGlyphs": {
+    "message": "$1 character(s) in $2 text run(s)"
+  },
+  "redactSumImagesRemoved": {
+    "message": "$1 image(s) removed"
+  },
+  "redactSumImagesEdited": {
+    "message": "$1 image(s) partly blanked"
+  },
+  "redactSumPaths": {
+    "message": "$1 drawing(s) removed, $2 cut"
+  },
+  "redactSumPathsKept": {
+    "message": "$1 drawing(s) could not be cut and are only covered"
+  },
+  "redactSumAnnots": {
+    "message": "$1 annotation(s), $2 form field(s)"
+  },
+  "redactSumNothing": {
+    "message": "nothing found under the box(es)"
+  },
+  "redactSumHidden": {
+    "message": "Hidden information: $1"
+  },
+  "redactSumHiddenMeta": {
+    "message": "document metadata"
+  },
+  "redactSumHiddenBookmarks": {
+    "message": "bookmarks"
+  },
+  "redactSumHiddenAttachments": {
+    "message": "$1 attachment(s)"
+  },
+  "redactSumHiddenScripts": {
+    "message": "$1 script(s)/action(s)"
+  },
+  "redactSumHiddenNone": {
+    "message": "none present"
+  },
+  "redactConfirmNotices": {
+    "message": "Notes"
+  },
+  "redactConfirmVerified": {
+    "message": "Verified: no text remains under any box (pdf.js cross-check)."
+  },
+  "redactConfirmSave": {
+    "message": "Save with redactions"
+  },
+  "redactPatterns": {
+    "message": "Redact by pattern…"
+  },
+  "redactPatternsHelp": {
+    "message": "Finds personal data by its shape and marks every occurrence for redaction. Numbers are checked for valid check digits to avoid false matches. Review the list before applying."
+  },
+  "redactPatternCustom": {
+    "message": "e.g. a name or project code"
+  },
+  "redactPatternCustomLabel": {
+    "message": "Also this text:"
+  },
+  "redactPatternsScan": {
+    "message": "Scan document"
+  },
+  "redactPatternsScanning": {
+    "message": "Scanning…"
+  },
+  "redactPatternsFound": {
+    "message": "$1 match(es) – untick any you want to keep:"
+  },
+  "redactPatternsApply": {
+    "message": "Mark for redaction"
+  },
+  "patternIban": {
+    "message": "IBAN bank account numbers"
+  },
+  "patternBsn": {
+    "message": "Dutch citizen service numbers (BSN)"
+  },
+  "patternEmail": {
+    "message": "E-mail addresses"
+  },
+  "patternPhone": {
+    "message": "Phone numbers"
+  },
+  "patternCard": {
+    "message": "Payment card numbers"
+  },
+  "patternDate": {
+    "message": "Dates"
+  },
   "redactVerifyFailed": {
     "message": "Redaction could not be verified on page $1 – text is still present under a box. The file was not saved."
   },
@@ -1051,6 +1198,27 @@
   },
   "fontDocument": {
     "message": "Document font"
+  },
+  "fontInstalled": {
+    "message": "Installed font…"
+  },
+  "fontInstalledChosen": {
+    "message": "Installed: $1"
+  },
+  "fontPickerTitle": {
+    "message": "Fonts installed on this computer"
+  },
+  "fontPickerFilter": {
+    "message": "Filter families…"
+  },
+  "fontPickerLoading": {
+    "message": "Loading fonts…"
+  },
+  "fontPickerNone": {
+    "message": "No installed fonts are available. Your browser may not support this, or permission was declined."
+  },
+  "editsRestored": {
+    "message": "This file was saved by PDF Studio: $1 edit(s) restored and ready to change."
   },
   "textFallbackGlyphs": {
     "message": "Page $1: “$2” is not available in the document’s font; drawn in $3 instead."

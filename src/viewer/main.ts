@@ -1,8 +1,12 @@
 import 'pdfjs-dist/web/pdf_viewer.css';
 import type { PDFDocumentProxy } from 'pdfjs-dist';
-import { applyPageOps, extractPages, flattenOverlays, insertPages, pdfPageCount, TEXT_PAD, type PageOp, type TextFallback } from '../pdf/edit';
+import { applyPageOps, extractPages, flattenOverlays, insertPages, pdfPageCount, TEXT_PAD, type PageOp, type RedactionSummary, type TextFallback } from '../pdf/edit';
+import { confirmRedaction, openPatternDialog } from './redact-dialog';
+import { hasEdits, readEdits } from '../pdf/edits-record';
 import { stripSubsetPrefix } from '../pdf/doc-font';
-import { candidateNames, findInstalledFont, previewFamily } from './local-fonts';
+import { candidateNames, findInstalledFont, localFontsSupported, previewFamily } from './local-fonts';
+import { openFontPicker } from './font-picker';
+import { DocumentSearch, type Matcher, type PageMatch } from './search';
 import { RedactError, type Box, type RedactWarning } from '../pdf/redact';
 import type { DecodedPixels } from '../pdf/redact-image';
 import { verifyRedaction } from '../pdf/redact-verify';
@@ -31,7 +35,7 @@ import { openStampDialog } from './stamp-dialog';
 import { SidePanel, showSummaryPanel } from './summary-panel';
 import { serveDocumentRequests } from './tab-sources';
 import { ToolController, type Tool } from './tools';
-import { confirmDialog, downloadBytes, readFileBytes, toast } from './ui';
+import { confirmDialog, downloadBytes, promptDialog, readFileBytes, toast } from './ui';
 
 configurePdfjs();
 await initI18n();
@@ -58,6 +62,7 @@ const overlays = new OverlayManager();
 overlays.attach(viewer);
 const tools = new ToolController(overlays, container, onToolChanged);
 const toolOptions = new ToolOptionsBar(tools, overlays);
+if (localFontsSupported()) toolOptions.pickInstalledFont = openFontPicker;
 const panel = new SidePanel($('sidePanel'), $('main'));
 const pagesPanel = new PagesPanel($('pagesPanel'), $('main'), {
   pdf: () => doc?.pdf ?? null,
@@ -85,18 +90,29 @@ async function openBytes(
   bytes: Uint8Array,
   name: string,
   sourceUrl: string | null = null,
-  opts: { keepOverlays?: Overlay[]; keepPage?: number; handle?: FileSystemFileHandle | null } = {},
+  opts: { keepOverlays?: Overlay[]; keepPage?: number; handle?: FileSystemFileHandle | null; restored?: boolean } = {},
 ): Promise<void> {
   try {
+    // A file saved by PDF Studio with "keep edits editable": open the embedded base with its overlays live.
+    if (!opts.keepOverlays && !opts.restored && hasEdits(bytes)) {
+      const record = await readEdits(bytes);
+      if (record) {
+        await openBytes(record.base, name, sourceUrl, { ...opts, keepOverlays: record.overlays, restored: true });
+        if (doc) {
+          doc.dirty = true;
+          toast(t('editsRestored', record.overlays.length), 'info', 5000);
+        }
+        return;
+      }
+    }
     const previousScale = doc ? viewer.currentScaleValue : null;
     if (doc) {
       viewer.setDocument(null);
       linkService.setDocument(null);
       await doc.pdf.loadingTask.destroy();
       doc = null;
-      if (opts.keepOverlays) overlays.replaceAll(opts.keepOverlays);
-      else overlays.replaceAll([]);
     }
+    overlays.replaceAll(opts.keepOverlays ?? []);
     // pdf.js transfers the buffer to the worker; keep a copy for merge/flatten.
     const original = bytes.slice();
     const [pdf, { defaultZoom }] = await Promise.all([loadPdf(bytes), getSettings()]);
@@ -307,6 +323,47 @@ tools.onCrop = async (page, rect) => {
   await runPageOps(ops);
 };
 
+// ---------- Selection context menu: redact / replace ----------
+
+let contextMenu: HTMLElement | null = null;
+function closeContextMenu(): void {
+  contextMenu?.remove();
+  contextMenu = null;
+}
+container.addEventListener('contextmenu', (e) => {
+  if (!doc) return;
+  const quads = tools.selectionQuads();
+  if (!quads) return;
+  e.preventDefault();
+  closeContextMenu();
+  const selected = document.getSelection()?.toString().replace(/\s+/g, ' ').trim() ?? '';
+  const item = (label: string, icon: string, onclick: () => void) =>
+    el('button', { type: 'button', onclick: () => { closeContextMenu(); onclick(); } }, [el('i', { text: icon }), el('span', { text: label })]);
+  contextMenu = el('div', { class: 'dropdown-menu context-menu', role: 'menu' }, [
+    item(t('ctxRedactSelection'), '⬛', () => {
+      for (const [page, rects] of quads) tools.redactRects(page, rects);
+      document.getSelection()?.removeAllRanges();
+      toast(t('redactMarked', [...quads.values()].reduce((n, r) => n + r.length, 0)));
+    }),
+    item(t('ctxReplaceSelection'), '⬜', async () => {
+      document.getSelection()?.removeAllRanges();
+      for (const [page, rects] of quads) await tools.replaceRects(page, rects);
+    }),
+    item(t('ctxRedactAllOccurrences', selected.length > 24 ? `${selected.slice(0, 24)}…` : selected), '🔍', () => void redactAllOccurrences(selected)),
+  ]);
+  document.body.append(contextMenu);
+  const { innerWidth, innerHeight } = window;
+  const rect = contextMenu.getBoundingClientRect();
+  contextMenu.style.left = `${Math.min(e.clientX, innerWidth - rect.width - 8)}px`;
+  contextMenu.style.top = `${Math.min(e.clientY, innerHeight - rect.height - 8)}px`;
+});
+document.addEventListener('pointerdown', (e) => {
+  if (contextMenu && !contextMenu.contains(e.target as Node)) closeContextMenu();
+});
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') closeContextMenu();
+});
+
 // ---------- Whiteout: match the replaced text ----------
 
 interface TextLine {
@@ -398,8 +455,10 @@ tools.detectText = async (pageNumber, rect, update) => {
     out.padLeft = Math.max(0, Math.min(rect.w / 2, first.startX - rect.x - TEXT_PAD));
     if (lines.length > 1) out.lineHeight = Math.max(0.9, Math.min(2.5, (lines[1]!.baseline - first.baseline) / size));
   }
-  const color = sampleTextColor(pageView?.canvas ?? null, vp.width, rect);
-  if (color) out.color = color;
+  const colors = sampleColors(pageView?.canvas ?? null, vp.width, rect);
+  if (colors?.text) out.color = colors.text;
+  // Cover in the page's own background colour, so whiteout also works on tinted or grey pages.
+  if (colors?.background) out.fill = colors.background;
   return out;
 };
 
@@ -419,7 +478,11 @@ function fontLoadedBy(pdfPage: pdfjs.PDFPageProxy, fontName: string): { name?: s
  * Dominant non-background colour of the rendered page inside `rect`, as CSS hex.
  * Falls back to null when the canvas cannot be read.
  */
-function sampleTextColor(canvas: HTMLCanvasElement | null, pageWidthPt: number, rect: { x: number; y: number; w: number; h: number }): string | null {
+/**
+ * Dominant colour (background) and most common clearly different colour (text) of the
+ * rendered page inside `rect`, as CSS hex. Null when the canvas cannot be read.
+ */
+function sampleColors(canvas: HTMLCanvasElement | null, pageWidthPt: number, rect: { x: number; y: number; w: number; h: number }): { background: string | null; text: string | null } | null {
   if (!canvas || !canvas.width) return null;
   try {
     const k = canvas.width / pageWidthPt;
@@ -438,10 +501,12 @@ function sampleTextColor(canvas: HTMLCanvasElement | null, pageWidthPt: number, 
     }
     const ranked = [...counts.values()].sort((p, q) => q.n - p.n).map((c) => ({ n: c.n, r: c.r / c.n, g: c.g / c.n, b: c.b / c.n }));
     const bg = ranked[0];
-    const text = ranked.find((c) => bg && Math.abs(c.r - bg.r) + Math.abs(c.g - bg.g) + Math.abs(c.b - bg.b) > 96);
-    if (!text) return null;
-    const hex = (v: number) => Math.round(v).toString(16).padStart(2, '0');
-    return `#${hex(text.r)}${hex(text.g)}${hex(text.b)}`;
+    if (!bg) return null;
+    const text = ranked.find((c) => Math.abs(c.r - bg.r) + Math.abs(c.g - bg.g) + Math.abs(c.b - bg.b) > 96);
+    // Snap near-white/near-black so anti-aliasing noise does not produce odd colours like #010001.
+    const snap = (v: number) => (v > 247 ? 255 : v < 8 ? 0 : Math.round(v));
+    const hex = (c: { r: number; g: number; b: number }) => `#${[c.r, c.g, c.b].map((v) => snap(v).toString(16).padStart(2, '0')).join('')}`;
+    return { background: hex(bg), text: text ? hex(text) : null };
   } catch {
     return null;
   }
@@ -464,16 +529,25 @@ function exportDone(message: string): void {
   exportNotices = [];
 }
 
+/** Summary of the last export's redaction, for the confirmation dialog. */
+let lastSummary: RedactionSummary | null = null;
+
 async function exportBytes(): Promise<Uint8Array> {
   if (!doc) throw new Error('No document');
   exportNotices = [];
+  lastSummary = null;
   const hasFormChanges = doc.pdf.annotationStorage.size > 0;
   const base = hasFormChanges ? await doc.pdf.saveDocument() : doc.original;
+  const { stripHiddenInfo, keepEditable } = await getSettings();
   try {
     return await flattenOverlays(base, overlays.all(), {
       rasterizeText: rasterizeTextOverlay,
       redact: { decodeJpeg, encodeJpeg, onWarning: reportRedactWarning },
       verifyRedaction: checkRedaction,
+      stripHiddenInfo: stripHiddenInfo && overlays.all().some((o) => o.redact),
+      // Embedding the base doubles the file; skip it for very large documents.
+      keepEditable: keepEditable && base.length < 40_000_000,
+      onRedactionSummary: (s) => (lastSummary = s),
       loadFont: loadBundledFont,
       loadInstalledFont: async (font) => {
         const hit = await findInstalledFont(font.installed ? [font.installed] : candidateNames(font.name ?? '', font.bold, font.italic));
@@ -491,7 +565,7 @@ async function exportBytes(): Promise<Uint8Array> {
 async function checkRedaction(bytes: Uint8Array, redactions: Map<number, Box[]>): Promise<void> {
   const check = await loadPdf(bytes);
   try {
-    const failures = await verifyRedaction(check, redactions);
+    const failures = await verifyRedaction(pdfjs as unknown as { OPS: Record<string, number> }, check, redactions);
     if (failures.length) throw new Error(t('redactVerifyFailed', failures.map((f) => f.page).join(', ')));
   } finally {
     await check.loadingTask.destroy();
@@ -585,6 +659,19 @@ function setDocName(name: string): void {
  * a moment for large documents. Falls back to a browser download where the
  * File System Access API is unavailable.
  */
+/**
+ * Exports, and when content was redacted shows what will be removed before the
+ * file is written. Returns null when the user cancels.
+ */
+async function exportForSave(): Promise<Uint8Array | null> {
+  const bytes = await exportBytes();
+  if (lastSummary && (lastSummary.pages.length || lastSummary.hiddenInfo)) {
+    const ok = await confirmRedaction(lastSummary, exportNotices);
+    if (!ok) return null;
+  }
+  return bytes;
+}
+
 async function save(as = false): Promise<void> {
   if (!doc) return;
   try {
@@ -593,13 +680,16 @@ async function save(as = false): Promise<void> {
       const picked = await pickSaveFile(outputName(), doc.handle ?? undefined);
       if (picked === 'cancelled') return;
       if (picked === 'unavailable') {
-        downloadBytes(await exportBytes(), outputName());
+        const bytes = await exportForSave();
+        if (!bytes) return;
+        downloadBytes(bytes, outputName());
         exportDone(t('saved'));
         return;
       }
       target = picked;
     }
-    const bytes = await exportBytes();
+    const bytes = await exportForSave();
+    if (!bytes) return;
     await writeFile(target, bytes);
     doc.handle = target;
     setDocName(target.name);
@@ -761,6 +851,18 @@ $('btnHeaderFooter').addEventListener('click', async () => {
   if (!doc) return toast(t('openPdfFirst'), 'error');
   await openHeaderFooterDialog(overlays, doc.pdf, doc.name, await getSettings());
 });
+$('btnRedactPatterns').addEventListener('click', async () => {
+  if (!doc) return toast(t('openPdfFirst'), 'error');
+  const result = await openPatternDialog((matcher) => findAll(matcher));
+  if (!result) return;
+  let count = 0;
+  for (const m of result) {
+    tools.redactRects(m.page, m.rects);
+    count++;
+  }
+  overlays.select(null);
+  if (count) toast(t('redactMarked', count));
+});
 $('btnWatermark').addEventListener('click', async () => {
   if (!doc) return toast(t('openPdfFirst'), 'error');
   await openWatermarkDialog(overlays, doc.pdf);
@@ -833,6 +935,51 @@ findInput.addEventListener('keydown', (e) => {
 findCase.addEventListener('change', () => dispatchFind('casesensitivitychange'));
 $('findNext').addEventListener('click', () => dispatchFind('again', false));
 $('findPrev').addEventListener('click', () => dispatchFind('again', true));
+
+// ---------- Find & redact / replace ----------
+
+let search: DocumentSearch | null = null;
+function documentSearch(): DocumentSearch | null {
+  if (!doc) return null;
+  if (!search) {
+    const pdf = doc.pdf;
+    search = new DocumentSearch(pdf, (page) => (viewer.getPageView(page - 1) as { viewport?: { rotation: number } } | undefined)?.viewport?.rotation ?? 0);
+  }
+  return search;
+}
+eventBus.on('pagesinit', () => (search = null));
+
+async function findAll(matcher: Matcher): Promise<PageMatch[]> {
+  const s = documentSearch();
+  if (!s) return [];
+  return s.find(matcher, (page, total) => {
+    if (total > 10 && page % 10 === 0) toast(t('searchProgress', page, total), 'info', 1500);
+  });
+}
+
+async function redactAllOccurrences(query: string, caseSensitive = findCase.checked): Promise<void> {
+  if (!doc || !query.trim()) return;
+  const matches = await findAll({ kind: 'literal', query: query.trim(), caseSensitive });
+  if (!matches.length) return toast(t('findNoMatches'), 'info');
+  if (!(await confirmDialog(t('findRedactAll'), t('findRedactAllConfirm', matches.length, query.trim()), t('findRedactAll')))) return;
+  for (const m of matches) tools.redactRects(m.page, m.rects);
+  overlays.select(null);
+  toast(t('redactMarked', matches.length));
+}
+
+async function replaceAllOccurrences(query: string): Promise<void> {
+  if (!doc || !query.trim()) return;
+  const matches = await findAll({ kind: 'literal', query: query.trim(), caseSensitive: findCase.checked });
+  if (!matches.length) return toast(t('findNoMatches'), 'info');
+  const replacement = await promptDialog(t('findReplaceAll'), t('findReplaceAllPrompt', matches.length, query.trim()), query.trim());
+  if (replacement === null) return;
+  for (const m of matches) await tools.replaceRects(m.page, m.rects, replacement);
+  overlays.select(null);
+  toast(t('replaceMarked', matches.length));
+}
+
+$('findRedactAll').addEventListener('click', () => void redactAllOccurrences(findInput.value));
+$('findReplaceAll').addEventListener('click', () => void replaceAllOccurrences(findInput.value));
 eventBus.on('updatefindmatchescount', (evt: { matchesCount: { current: number; total: number } }) => {
   const { current, total } = evt.matchesCount;
   findStatus.textContent = total ? t('findCount', current, total) : findInput.value ? t('findNoMatches') : '';

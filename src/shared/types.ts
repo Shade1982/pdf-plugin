@@ -23,6 +23,10 @@ export interface Settings {
   aiApiKey: string;
   aiModel: string;
   defaultZoom: 'auto' | 'page-fit' | 'page-width' | '100';
+  /** When saving a document with redactions, also strip metadata, bookmarks, attachments and scripts. */
+  stripHiddenInfo: boolean;
+  /** Embed the edits in saved files so they can be reopened and changed (larger files). */
+  keepEditable: boolean;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -38,6 +42,8 @@ export const DEFAULT_SETTINGS: Settings = {
   aiApiKey: '',
   aiModel: 'gpt-4o-mini',
   defaultZoom: 'auto',
+  stripHiddenInfo: true,
+  keepEditable: true,
 };
 
 export type SignatureKind = 'signature' | 'initials';

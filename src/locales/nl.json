@@ -1043,6 +1043,153 @@
   "redactPathKept": {
     "message": "Pagina $1: een tekening (vectorafbeelding, tekst als contour of handtekeninglijn) steekt buiten een zwart vlak uit; die is afgedekt maar niet verwijderd. Vergroot het vlak zodat het de tekening volledig bedekt als die weg moet."
   },
+  "ctxRedactSelection": {
+    "message": "Selectie redigeren"
+  },
+  "ctxReplaceSelection": {
+    "message": "Tekst vervangen…"
+  },
+  "ctxRedactAllOccurrences": {
+    "message": "Alle voorkomens van “$1” redigeren"
+  },
+  "redactMarked": {
+    "message": "$1 gebied(en) gemarkeerd voor redactie – toegepast bij het opslaan."
+  },
+  "findRedactAll": {
+    "message": "Alles redigeren"
+  },
+  "findRedactAllTitle": {
+    "message": "Markeer elke overeenkomst voor redactie (verwijderd uit het bestand bij het opslaan)"
+  },
+  "findReplaceAll": {
+    "message": "Alles vervangen…"
+  },
+  "findReplaceAllTitle": {
+    "message": "Vervang elke overeenkomst door andere tekst, in het lettertype van het document"
+  },
+  "findRedactAllConfirm": {
+    "message": "$1 voorkomen(s) van “$2” markeren voor redactie? De tekst wordt bij het opslaan uit het bestand verwijderd."
+  },
+  "findReplaceAllPrompt": {
+    "message": "Vervang $1 voorkomen(s) van “$2” door:"
+  },
+  "replaceMarked": {
+    "message": "$1 vervanging(en) geplaatst – controleer ze en sla daarna op."
+  },
+  "searchProgress": {
+    "message": "Zoeken… pagina $1 van $2"
+  },
+  "optSaving": {
+    "message": "Opslaan"
+  },
+  "optKeepEditable": {
+    "message": "Bewerkingen bewerkbaar houden: sla ze mee op in het bestand zodat het in PDF Studio opnieuw geopend en gewijzigd kan worden (grotere bestanden)"
+  },
+  "optStripHiddenInfo": {
+    "message": "Bij redactie ook verborgen informatie verwijderen (metadata, bladwijzers, bijlagen, scripts)"
+  },
+  "redactPendingTitle": {
+    "message": "Gemarkeerd voor redactie – de inhoud eronder wordt verwijderd bij het opslaan"
+  },
+  "redactConfirmTitle": {
+    "message": "Redacties toepassen"
+  },
+  "redactConfirmIntro": {
+    "message": "Het volgende wordt definitief uit het opgeslagen bestand verwijderd:"
+  },
+  "redactConfirmPage": {
+    "message": "Pagina $1"
+  },
+  "redactSumGlyphs": {
+    "message": "$1 teken(s) in $2 tekstfragment(en)"
+  },
+  "redactSumImagesRemoved": {
+    "message": "$1 afbeelding(en) verwijderd"
+  },
+  "redactSumImagesEdited": {
+    "message": "$1 afbeelding(en) gedeeltelijk leeggemaakt"
+  },
+  "redactSumPaths": {
+    "message": "$1 tekening(en) verwijderd, $2 bijgesneden"
+  },
+  "redactSumPathsKept": {
+    "message": "$1 tekening(en) konden niet worden bijgesneden en zijn alleen afgedekt"
+  },
+  "redactSumAnnots": {
+    "message": "$1 annotatie(s), $2 formulierveld(en)"
+  },
+  "redactSumNothing": {
+    "message": "niets gevonden onder het vlak / de vlakken"
+  },
+  "redactSumHidden": {
+    "message": "Verborgen informatie: $1"
+  },
+  "redactSumHiddenMeta": {
+    "message": "documentmetadata"
+  },
+  "redactSumHiddenBookmarks": {
+    "message": "bladwijzers"
+  },
+  "redactSumHiddenAttachments": {
+    "message": "$1 bijlage(n)"
+  },
+  "redactSumHiddenScripts": {
+    "message": "$1 script(s)/actie(s)"
+  },
+  "redactSumHiddenNone": {
+    "message": "niet aanwezig"
+  },
+  "redactConfirmNotices": {
+    "message": "Opmerkingen"
+  },
+  "redactConfirmVerified": {
+    "message": "Gecontroleerd: onder geen enkel vlak is nog tekst aanwezig (pdf.js-controle)."
+  },
+  "redactConfirmSave": {
+    "message": "Opslaan met redacties"
+  },
+  "redactPatterns": {
+    "message": "Redigeren op patroon…"
+  },
+  "redactPatternsHelp": {
+    "message": "Vindt persoonsgegevens aan hun vorm en markeert elk voorkomen voor redactie. Nummers worden gecontroleerd op geldige controlecijfers om valse treffers te vermijden. Controleer de lijst voordat je toepast."
+  },
+  "redactPatternCustom": {
+    "message": "bijv. een naam of projectcode"
+  },
+  "redactPatternCustomLabel": {
+    "message": "Ook deze tekst:"
+  },
+  "redactPatternsScan": {
+    "message": "Document doorzoeken"
+  },
+  "redactPatternsScanning": {
+    "message": "Bezig met doorzoeken…"
+  },
+  "redactPatternsFound": {
+    "message": "$1 treffer(s) – vink uit wat je wilt behouden:"
+  },
+  "redactPatternsApply": {
+    "message": "Markeren voor redactie"
+  },
+  "patternIban": {
+    "message": "IBAN-rekeningnummers"
+  },
+  "patternBsn": {
+    "message": "Burgerservicenummers (BSN)"
+  },
+  "patternEmail": {
+    "message": "E-mailadressen"
+  },
+  "patternPhone": {
+    "message": "Telefoonnummers"
+  },
+  "patternCard": {
+    "message": "Betaalkaartnummers"
+  },
+  "patternDate": {
+    "message": "Datums"
+  },
   "redactVerifyFailed": {
     "message": "De redactie kon niet worden geverifieerd op pagina $1 – er staat nog tekst onder een vlak. Het bestand is niet opgeslagen."
   },
@@ -1051,6 +1198,27 @@
   },
   "fontDocument": {
     "message": "Lettertype van document"
+  },
+  "fontInstalled": {
+    "message": "Geïnstalleerd lettertype…"
+  },
+  "fontInstalledChosen": {
+    "message": "Geïnstalleerd: $1"
+  },
+  "fontPickerTitle": {
+    "message": "Lettertypen op deze computer"
+  },
+  "fontPickerFilter": {
+    "message": "Families filteren…"
+  },
+  "fontPickerLoading": {
+    "message": "Lettertypen laden…"
+  },
+  "fontPickerNone": {
+    "message": "Er zijn geen geïnstalleerde lettertypen beschikbaar. Je browser ondersteunt dit mogelijk niet, of de toestemming is geweigerd."
+  },
+  "editsRestored": {
+    "message": "Dit bestand is opgeslagen met PDF Studio: $1 bewerking(en) hersteld en weer te wijzigen."
   },
   "textFallbackGlyphs": {
     "message": "Pagina $1: “$2” is niet beschikbaar in het lettertype van het document; getekend in $3."

@@ -31,6 +31,7 @@ import {
 import { ContentWriter, formatNumber, tokenizeContent, type ContentOp, type Operand } from './content';
 import { arrayOf, dictOf, loadFontInfo, nameOf, numOf, numbersOf, type FontInfo } from './redact-fonts';
 import { blankImageRegion, type DecodedPixels, type ImageRegion } from './redact-image';
+import { PathBuilder, emitPolygons, emitPolylines, invert as invertMatrix, subtractFromFill, subtractFromStroke } from './redact-path';
 
 export interface Box {
   x0: number;
@@ -55,9 +56,24 @@ export interface FontUse {
   size: number;
 }
 
+export interface PageStats {
+  page: number;
+  glyphs: number;
+  textRuns: number;
+  imagesRemoved: number;
+  imagesEdited: number;
+  pathsRemoved: number;
+  pathsClipped: number;
+  pathsKept: number;
+  annotations: number;
+  fields: number;
+}
+
 export interface RedactResult {
   /** Fonts used by the removed glyphs, per box (same Box objects as passed in), most used first. */
   fonts: Map<Box, FontUse[]>;
+  /** What was removed, per page with boxes. */
+  stats: PageStats[];
 }
 
 export interface RedactOptions {
@@ -177,10 +193,13 @@ export async function redactDocument(doc: PDFDocument, rectsByPage: Map<number, 
   const pages = doc.getPages();
   const ctx: Ctx = { doc, context: doc.context, options, counter: 0, warned: new Set() };
   const fonts = new Map<Box, FontUse[]>();
+  const stats: PageStats[] = [];
   for (const [pageNumber, rects] of rectsByPage) {
     const page = pages[pageNumber - 1];
     if (!page || !rects.length) continue;
     const uses = rects.map(() => new Map<PDFDict, FontUse>());
+    ctx.stats = { page: pageNumber, glyphs: 0, textRuns: 0, imagesRemoved: 0, imagesEdited: 0, pathsRemoved: 0, pathsClipped: 0, pathsKept: 0, annotations: 0, fields: 0 };
+    stats.push(ctx.stats);
     await redactPage(ctx, page, pageNumber, rects, uses);
     rects.forEach((rect, i) => {
       const list = [...uses[i]!.values()].sort((a, b) => b.glyphs - a.glyphs);
@@ -188,7 +207,7 @@ export async function redactDocument(doc: PDFDocument, rectsByPage: Map<number, 
       fonts.set(rect, list);
     });
   }
-  return { fonts };
+  return { fonts, stats };
 }
 
 interface Ctx {
@@ -198,6 +217,8 @@ interface Ctx {
   counter: number;
   /** Dedupes warnings per (kind, page). */
   warned: Set<string>;
+  /** Counters for the page being processed. */
+  stats?: PageStats;
 }
 
 function warn(ctx: Ctx, kind: RedactWarningKind, page: number): void {
@@ -305,6 +326,7 @@ interface GState {
   hscale: number;
   leading: number;
   rise: number;
+  lineWidth: number;
 }
 
 interface ProcessResult {
@@ -335,7 +357,7 @@ async function processContent(ctx: Ctx, job: Job): Promise<ProcessResult> {
   const usedXObjects = new Set<string>();
   const touchedXObjects = new Set<string>();
 
-  let gs: GState = { ctm: job.ctm, font: null, fontDict: null, fontRef: null, size: 0, charSpacing: 0, wordSpacing: 0, hscale: 1, leading: 0, rise: 0 };
+  let gs: GState = { ctm: job.ctm, font: null, fontDict: null, fontRef: null, size: 0, charSpacing: 0, wordSpacing: 0, hscale: 1, leading: 0, rise: 0, lineWidth: 1 };
   const stack: GState[] = [];
   let tm: Matrix = IDENTITY;
   let tlm: Matrix = IDENTITY;
@@ -344,7 +366,7 @@ async function processContent(ctx: Ctx, job: Job): Promise<ProcessResult> {
   let pathPoints: Array<[number, number]> = [];
   let pathOps: ContentOp[] = [];
   let pathHasClip = false;
-  let current: [number, number] = [0, 0];
+  let builder = new PathBuilder(gs.ctm);
 
   // Marked-content nesting, for ActualText stripping.
   const mcStack: Array<{ op: ContentOp; handle: number; touched: boolean }> = [];
@@ -373,24 +395,77 @@ async function processContent(ctx: Ctx, job: Job): Promise<ProcessResult> {
   const n = (o: Operand | undefined): number => (o?.kind === 'number' ? o.value : 0);
   const userPt = (x: number, y: number): [number, number] => apply(gs.ctm, x, y);
 
-  const flushPath = (paintOp: ContentOp) => {
-    const box = pathPoints.length ? boxOf(pathPoints) : null;
-    const remove = box !== null && insideAny(job.rects, box) && paintOp.op !== 'n';
-    // A drawing that only partly enters a box (outlined text, a signature stroke, a logo) is kept
-    // whole: it stays covered, but it is still in the file, so say so.
-    if (box !== null && !remove && paintOp.op !== 'n' && hitAny(job.rects, box)) warn(ctx, 'pathPartiallyCovered', job.pageNumber);
-    if (remove && !pathHasClip) {
-      // Drop construction and painting entirely.
-    } else if (remove) {
-      for (const p of pathOps) out.raw(job.bytes, p.start, p.end);
-      out.text('n\n'); // keep the clip, skip the paint
-    } else {
-      for (const p of pathOps) out.raw(job.bytes, p.start, p.end);
-      out.raw(job.bytes, paintOp.start, paintOp.end);
-    }
+  const resetPath = () => {
     pathPoints = [];
     pathOps = [];
     pathHasClip = false;
+    builder = new PathBuilder(gs.ctm);
+  };
+
+  const flushPath = (paintOp: ContentOp) => {
+    let box = pathPoints.length ? boxOf(pathPoints) : null;
+    const paints = paintOp.op !== 'n';
+    if (box && /^[sSbB]/.test(paintOp.op)) {
+      // Strokes extend half the line width beyond their centreline (at least a hairline).
+      const scale = Math.sqrt(Math.abs(gs.ctm[0] * gs.ctm[3] - gs.ctm[1] * gs.ctm[2])) || 1;
+      const half = Math.max(0.5, (gs.lineWidth * scale) / 2);
+      box = { x0: box.x0 - half, y0: box.y0 - half, x1: box.x1 + half, y1: box.y1 + half };
+    }
+    const remove = box !== null && paints && insideAny(job.rects, box);
+    if (remove) {
+      if (ctx.stats) ctx.stats.pathsRemoved++;
+      if (pathHasClip) {
+        for (const p of pathOps) out.raw(job.bytes, p.start, p.end);
+        out.text('n\n'); // keep the clip, skip the paint
+      }
+      resetPath();
+      return;
+    }
+    if (box !== null && paints && hitAny(job.rects, box)) {
+      // Partly inside a box: cut the covered part out of the geometry itself.
+      if (clipPath(paintOp)) {
+        resetPath();
+        return;
+      }
+      if (ctx.stats) ctx.stats.pathsKept++;
+      warn(ctx, 'pathPartiallyCovered', job.pageNumber);
+    }
+    for (const p of pathOps) out.raw(job.bytes, p.start, p.end);
+    out.raw(job.bytes, paintOp.start, paintOp.end);
+    resetPath();
+  };
+
+  /**
+   * Re-emits the current path with the box regions removed from its fill and/or stroke geometry
+   * (flattened to polylines, in the current user space). Returns false when that is not possible.
+   */
+  const clipPath = (paintOp: ContentOp): boolean => {
+    const inv = invertMatrix(gs.ctm);
+    if (!inv) return false;
+    const op = paintOp.op;
+    const fills = /^[fFbB]/.test(op);
+    const strokes = /^[sSbB]/.test(op);
+    const evenOdd = op.endsWith('*');
+    if (op === 's' || op === 'b' || op === 'b*') for (const sp of builder.subpaths) sp.closed = true;
+    // Decide the fill before anything is written: an inexact fill rule keeps the path whole.
+    const polys = fills ? subtractFromFill(builder.subpaths, job.rects, evenOdd) : [];
+    if (!polys) return false;
+    const pieces: string[] = [];
+    if (pathHasClip) {
+      // The clip must keep using the original geometry: it can only hide, never reveal.
+      for (const p of pathOps) out.raw(job.bytes, p.start, p.end);
+      out.text('n\n');
+    }
+    if (polys.length) pieces.push(emitPolygons(polys, inv) + (evenOdd ? 'f*\n' : 'f\n'));
+    if (strokes) {
+      // Grow boxes by half the device-space line width so the stroke's body does not reach in.
+      const scale = Math.sqrt(Math.abs(gs.ctm[0] * gs.ctm[3] - gs.ctm[1] * gs.ctm[2])) || 1;
+      const lines = subtractFromStroke(builder.subpaths, job.rects, (gs.lineWidth * scale) / 2);
+      if (lines.length) pieces.push(emitPolylines(lines, inv) + 'S\n');
+    }
+    for (const piece of pieces) out.text(piece);
+    if (ctx.stats) ctx.stats.pathsClipped++;
+    return true;
   };
 
   /** Text-showing: writes the op verbatim, rewritten as TJ with glyphs removed, or drops it. */
@@ -420,6 +495,7 @@ async function processContent(ctx: Ctx, job: Job): Promise<ProcessResult> {
       if (hitAny(job.rects, band) || (font.vertical && hitAny(job.rects, boxOf([apply(trm, x0, -x1), apply(trm, x1, -x1), apply(trm, x0, y1), apply(trm, x1, y1)])))) {
         markTouched();
         warn(ctx, 'unmeasurableText', job.pageNumber);
+        if (ctx.stats) ctx.stats.textRuns++;
         return; // dropped; position of later text may shift, which is acceptable for a conservative fallback
       }
       out.raw(job.bytes, op.start, op.end);
@@ -471,6 +547,7 @@ async function processContent(ctx: Ctx, job: Job): Promise<ProcessResult> {
         const hitIndex = glyphHit(job.rects, box);
         if (hitIndex >= 0) {
           removedAny = true;
+          if (ctx.stats) ctx.stats.glyphs++;
           if (gs.fontDict) {
             const uses = job.fontUse[hitIndex]!;
             const use = uses.get(gs.fontDict) ?? { dict: gs.fontDict, ref: gs.fontRef, glyphs: 0, size: 0 };
@@ -481,6 +558,11 @@ async function processContent(ctx: Ctx, job: Job): Promise<ProcessResult> {
           // Kerning adjustment that reproduces the advance the glyph would have had (incl. Tc/Tw).
           pushAdj(-(g.width + (spacing * 1000) / gs.size));
         } else {
+          // A pending adjustment belongs before the glyphs that follow it.
+          if (pendingAdj !== 0) {
+            items.push({ kind: 'number', value: pendingAdj });
+            pendingAdj = 0;
+          }
           chunk.push(...codeBytes);
         }
         tm = mul([1, 0, 0, 1, tx, 0], tm);
@@ -493,6 +575,7 @@ async function processContent(ctx: Ctx, job: Job): Promise<ProcessResult> {
       return;
     }
     markTouched();
+    if (ctx.stats) ctx.stats.textRuns++;
     if (op.op === "'") out.text('T*\n');
     if (op.op === '"') out.text(`${formatNumber(n(op.operands[0]))} Tw ${formatNumber(n(op.operands[1]))} Tc T*\n`);
     const merged = mergeNumbers(items);
@@ -514,9 +597,7 @@ async function processContent(ctx: Ctx, job: Job): Promise<ProcessResult> {
     if (pathOps.length && !PATH_OPS.has(op.op)) {
       // Malformed stream: something other than path ops between construction and painting. Keep order.
       for (const p of pathOps) out.raw(job.bytes, p.start, p.end);
-      pathOps = [];
-      pathPoints = [];
-      pathHasClip = false;
+      resetPath();
     }
     switch (op.op) {
       // ----- graphics state
@@ -535,42 +616,50 @@ async function processContent(ctx: Ctx, job: Job): Promise<ProcessResult> {
 
       // ----- path construction
       case 'm':
-        current = userPt(n(o[0]), n(o[1]));
-        pathPoints.push(current);
+        if (!pathOps.length) builder = new PathBuilder(gs.ctm);
+        pathPoints.push(userPt(n(o[0]), n(o[1])));
+        builder.moveTo(n(o[0]), n(o[1]));
         pathOps.push(op);
         break;
       case 'l':
-        current = userPt(n(o[0]), n(o[1]));
-        pathPoints.push(current);
+        pathPoints.push(userPt(n(o[0]), n(o[1])));
+        builder.ensureOpen();
+        builder.lineTo(n(o[0]), n(o[1]));
         pathOps.push(op);
         break;
       case 'c':
-        pathPoints.push(userPt(n(o[0]), n(o[1])), userPt(n(o[2]), n(o[3])));
-        current = userPt(n(o[4]), n(o[5]));
-        pathPoints.push(current);
+        pathPoints.push(userPt(n(o[0]), n(o[1])), userPt(n(o[2]), n(o[3])), userPt(n(o[4]), n(o[5])));
+        builder.ensureOpen();
+        builder.curveTo(n(o[0]), n(o[1]), n(o[2]), n(o[3]), n(o[4]), n(o[5]));
         pathOps.push(op);
         break;
       case 'v':
-        pathPoints.push(userPt(n(o[0]), n(o[1])));
-        current = userPt(n(o[2]), n(o[3]));
-        pathPoints.push(current);
+        pathPoints.push(userPt(n(o[0]), n(o[1])), userPt(n(o[2]), n(o[3])));
+        builder.ensureOpen();
+        builder.curveToV(n(o[0]), n(o[1]), n(o[2]), n(o[3]));
         pathOps.push(op);
         break;
       case 'y':
-        pathPoints.push(userPt(n(o[0]), n(o[1])));
-        current = userPt(n(o[2]), n(o[3]));
-        pathPoints.push(current);
+        pathPoints.push(userPt(n(o[0]), n(o[1])), userPt(n(o[2]), n(o[3])));
+        builder.ensureOpen();
+        builder.curveToY(n(o[0]), n(o[1]), n(o[2]), n(o[3]));
         pathOps.push(op);
         break;
       case 're': {
+        if (!pathOps.length) builder = new PathBuilder(gs.ctm);
         const x = n(o[0]), y = n(o[1]), w = n(o[2]), h = n(o[3]);
         pathPoints.push(userPt(x, y), userPt(x + w, y), userPt(x + w, y + h), userPt(x, y + h));
-        current = userPt(x, y);
+        builder.rect(x, y, w, h);
         pathOps.push(op);
         break;
       }
       case 'h':
+        builder.close();
         pathOps.push(op);
+        break;
+      case 'w':
+        gs.lineWidth = n(o[0]);
+        out.raw(job.bytes, op.start, op.end);
         break;
       case 'W':
       case 'W*':
@@ -670,8 +759,10 @@ async function processContent(ctx: Ctx, job: Job): Promise<ProcessResult> {
         const box = unitSquareBox(gs.ctm);
         if (insideAny(job.rects, box)) {
           markTouched();
+          if (ctx.stats) ctx.stats.imagesRemoved++;
         } else if (hitAny(job.rects, box)) {
           markTouched();
+          if (ctx.stats) ctx.stats.imagesRemoved++;
           warn(ctx, 'inlineImageRemoved', job.pageNumber);
         } else out.raw(job.bytes, op.start, op.end);
         break;
@@ -819,6 +910,7 @@ async function drawXObject(
     const box = unitSquareBox(ctm);
     if (insideAny(job.rects, box)) {
       markTouched();
+      if (ctx.stats) ctx.stats.imagesRemoved++;
       return null; // fully covered: drop
     }
     if (!hitAny(job.rects, box)) {
@@ -830,8 +922,10 @@ async function drawXObject(
     const replacement = await redactImage(ctx, xobj, regions);
     if (!replacement) {
       warn(ctx, 'imageRemoved', job.pageNumber);
+      if (ctx.stats) ctx.stats.imagesRemoved++;
       return null;
     }
+    if (ctx.stats) ctx.stats.imagesEdited++;
     const xobjs = subDict(job.resources, 'XObject', context)!;
     const newName = freshName(ctx, xobjs, 'RdImg');
     xobjs.set(newName, replacement);
@@ -1093,6 +1187,7 @@ function removeAnnotations(ctx: Ctx, page: PDFPage, rects: Box[]): void {
     if (!hitAny(rects, box)) continue;
     annots.remove(i);
     removed.push(annot);
+    if (ctx.stats) ctx.stats.annotations++;
     const popup = annot.get(PDFName.of('Popup'));
     if (popup) {
       const idx = annots.asArray().findIndex((a) => a === popup || context.lookup(a as never) === context.lookup(popup as never));
@@ -1113,11 +1208,120 @@ function removeAnnotations(ctx: Ctx, page: PDFPage, rects: Box[]): void {
     if (widgets.some((w) => removed.includes(w.dict))) {
       try {
         form.removeField(field);
+        if (ctx.stats) ctx.stats.fields++;
       } catch {
         // Field already gone or malformed; the widget itself has been removed from the page.
       }
     }
   }
+}
+
+// ---------------------------------------------------------------------------
+// Hidden information
+// ---------------------------------------------------------------------------
+
+export interface HiddenInfoReport {
+  metadata: boolean;
+  bookmarks: boolean;
+  attachments: number;
+  scripts: number;
+}
+
+/**
+ * Removes document-level data that commonly leaks what a redaction was meant to
+ * hide: Info dictionary and XMP metadata, bookmarks, embedded files and file
+ * attachment annotations, JavaScript and other actions, and private application
+ * data. Form fields, annotations and the structure tree are kept.
+ */
+export function stripHiddenInfo(doc: PDFDocument): HiddenInfoReport {
+  const { context, catalog } = doc;
+  const report: HiddenInfoReport = { metadata: false, bookmarks: false, attachments: 0, scripts: 0 };
+
+  const info = context.lookup(context.trailerInfo.Info);
+  if (info instanceof PDFDict && info.entries().length) {
+    for (const [k] of info.entries()) info.delete(k);
+    report.metadata = true;
+  }
+  if (catalog.has(PDFName.of('Metadata'))) {
+    catalog.delete(PDFName.of('Metadata'));
+    report.metadata = true;
+  }
+  catalog.delete(PDFName.of('PieceInfo'));
+  if (catalog.has(PDFName.of('Outlines'))) {
+    catalog.delete(PDFName.of('Outlines'));
+    report.bookmarks = true;
+  }
+  const names = dictOf(catalog.get(PDFName.of('Names')), context);
+  if (names) {
+    const embedded = dictOf(names.get(PDFName.of('EmbeddedFiles')), context);
+    if (embedded) {
+      report.attachments += countNameTree(embedded, context);
+      names.delete(PDFName.of('EmbeddedFiles'));
+    }
+    if (names.has(PDFName.of('JavaScript'))) {
+      report.scripts += countNameTree(dictOf(names.get(PDFName.of('JavaScript')), context), context) || 1;
+      names.delete(PDFName.of('JavaScript'));
+    }
+  }
+  for (const key of ['OpenAction', 'AA']) {
+    const action = catalog.get(PDFName.of(key));
+    if (!action) continue;
+    const d = dictOf(action, context);
+    // OpenAction may be a plain destination array; only actions (dicts) are dropped.
+    if (d) {
+      catalog.delete(PDFName.of(key));
+      report.scripts++;
+    }
+  }
+  // Associated files (PDF 2.0 / PDF/A-3) are attachments too.
+  const af = arrayOf(catalog.get(PDFName.of('AF')), context);
+  if (af) {
+    report.attachments += af.size();
+    catalog.delete(PDFName.of('AF'));
+  }
+  const acro = dictOf(catalog.get(PDFName.of('AcroForm')), context);
+  if (acro?.has(PDFName.of('XFA'))) acro.delete(PDFName.of('XFA'));
+
+  for (const page of doc.getPages()) {
+    const node = page.node;
+    for (const key of ['AA', 'PieceInfo', 'Metadata']) {
+      if (!node.has(PDFName.of(key))) continue;
+      node.delete(PDFName.of(key));
+      if (key === 'AA') report.scripts++;
+    }
+    const annots = node.Annots();
+    if (!annots) continue;
+    for (let i = annots.size() - 1; i >= 0; i--) {
+      const annot = dictOf(annots.get(i), context);
+      if (!annot) continue;
+      const subtype = nameOf(annot.lookup(PDFName.of('Subtype')));
+      if (subtype === 'FileAttachment' || subtype === 'RichMedia' || subtype === 'Movie' || subtype === 'Sound' || subtype === '3D') {
+        annots.remove(i);
+        report.attachments++;
+        continue;
+      }
+      if (annot.has(PDFName.of('AA'))) {
+        annot.delete(PDFName.of('AA'));
+        report.scripts++;
+      }
+      const action = dictOf(annot.get(PDFName.of('A')), context);
+      if (action && nameOf(action.lookup(PDFName.of('S'))) === 'JavaScript') {
+        annot.delete(PDFName.of('A'));
+        report.scripts++;
+      }
+    }
+  }
+  return report;
+}
+
+function countNameTree(node: PDFDict | null, context: PDFContext, depth = 0): number {
+  if (!node || depth > 32) return 0;
+  let n = 0;
+  const names = arrayOf(node.get(PDFName.of('Names')), context);
+  if (names) n += Math.floor(names.size() / 2);
+  const kids = arrayOf(node.get(PDFName.of('Kids')), context);
+  if (kids) for (let i = 0; i < kids.size(); i++) n += countNameTree(dictOf(kids.get(i), context), context, depth + 1);
+  return n;
 }
 
 // ---------------------------------------------------------------------------

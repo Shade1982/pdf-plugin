@@ -26,7 +26,8 @@ DYNAMISCHE STEMPELS
 
 BEWERKEN
 • Wit maken & overtypen: sleep over tekst en typ de vervangende tekst – in het lettertype, de grootte en op de positie van het origineel, zodat de wijziging niet opvalt. Andere tekst kan in Helvetica, Times, Courier of meegeleverde evenbeelden van Arial, Times New Roman, Courier New, Calibri, Cambria en Georgia, vet, cursief, onderstreept, doorgehaald en uitgelijnd.
-• Redactie: tekst, afbeeldingen en annotaties onder een zwart of wit vlak worden uit het opgeslagen bestand verwijderd, niet alleen verborgen – niets te kopiëren, zoeken of terug te halen. Het resultaat wordt vóór het opslaan gecontroleerd.
+• Redactie: tekst, afbeeldingen, tekeningen en annotaties onder een zwart of wit vlak worden uit het opgeslagen bestand verwijderd, niet alleen verborgen – niets te kopiëren, zoeken of terug te halen. Redigeer een tekstselectie, elke zoektreffer of op patroon (IBAN, BSN, e-mail, telefoon- en kaartnummers, datums). Een overzicht toont wat er verwijderd wordt; het resultaat wordt vóór het opslaan gecontroleerd en ook verborgen informatie (metadata, bladwijzers, bijlagen, scripts) kan mee.
+• Bestanden die je opslaat, openen in PDF Studio opnieuw met je bewerkingen nog bewerkbaar.
 • Rechthoeken, ellipsen, lijnen, pijlen, pen uit de vrije hand, afbeeldingen invoegen; ongedaan maken/opnieuw.
 • Markeren, onderstrepen, doorhalen en notities – opgeslagen als echte PDF-annotaties die andere lezers ook tonen.
 • Pagina's ordenen: volgorde wijzigen, draaien, verwijderen, invoegen uit een andere PDF, uitpakken, bijsnijden.

@@ -523,6 +523,93 @@ body.drag-over #viewerContainer {
 .dropdown.open .dropdown-menu {
   display: flex;
 }
+/* Redaction confirmation */
+.redact-summary {
+  margin: 8px 0;
+  padding-left: 20px;
+  line-height: 1.5;
+}
+.redact-summary.notices {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+/* Redact by pattern */
+.pattern-picker {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px 16px;
+  margin: 8px 0;
+}
+.pattern-picker label:last-child {
+  grid-column: 1 / -1;
+}
+.pattern-results {
+  max-height: 40vh;
+  overflow: auto;
+  margin-top: 8px;
+}
+.pattern-list {
+  list-style: none;
+  padding-left: 0;
+}
+.pattern-list code {
+  background: var(--surface-2);
+  padding: 0 4px;
+  border-radius: 4px;
+}
+
+/* Installed font picker */
+.font-list {
+  max-height: 50vh;
+  overflow: auto;
+  margin-top: 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+.font-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--border);
+}
+.font-row:last-child {
+  border-bottom: none;
+}
+.font-name {
+  font-size: 16px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.font-styles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  justify-content: flex-end;
+}
+.font-style {
+  font-size: 13px;
+  padding: 2px 8px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface);
+}
+.font-style:hover {
+  background: var(--surface-2);
+}
+
+/* Right-click menu on a text selection */
+.context-menu {
+  display: flex;
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 60;
+  min-width: 220px;
+}
 .dropdown-menu button {
   display: flex;
   align-items: center;
@@ -729,6 +816,11 @@ body.tool-markup .textLayer ::selection {
 }
 
 /* Shape overlays */
+/* Redaction marks: outlined until they are applied on save. */
+.overlayLayer .overlay.redact-pending {
+  outline: calc(var(--total-scale-factor) * 1.5px) dashed #d93025;
+  outline-offset: 1px;
+}
 .overlayLayer .overlay.rect,
 .overlayLayer .overlay.ellipse,
 .overlayLayer .overlay.line,

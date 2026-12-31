@@ -346,7 +346,8 @@ export class OverlayManager {
   }
 
   private createNode(ov: Overlay): HTMLElement {
-    const node = el('div', { class: `overlay ${ov.kind}${ov.locked ? ' locked' : ''}`, 'data-id': ov.id });
+    const node = el('div', { class: `overlay ${ov.kind}${ov.locked ? ' locked' : ''}${ov.redact ? ' redact-pending' : ''}`, 'data-id': ov.id });
+    if (ov.redact) node.title = t('redactPendingTitle');
     switch (ov.kind) {
       case 'image':
         if (ov.dataUrl) node.append(el('img', { src: ov.dataUrl, alt: '', draggable: false }));
@@ -418,7 +419,21 @@ export class OverlayManager {
       before = null;
     });
     ta.addEventListener('keydown', (e) => {
-      if (!(e.ctrlKey || e.metaKey) || e.altKey || ov.locked) return;
+      if (ov.locked) return;
+      // Enter commits a single-line box (Shift+Enter for a new line); Escape on an empty box removes it.
+      if (e.key === 'Enter' && !e.shiftKey && !ov.text?.includes('\n')) {
+        e.preventDefault();
+        ta.blur();
+        this.select(null);
+        return;
+      }
+      if (e.key === 'Escape' && !ta.value.trim()) {
+        e.preventDefault();
+        ta.blur();
+        this.remove(ov.id);
+        return;
+      }
+      if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
       const key = TEXT_SHORTCUTS[e.key.toLowerCase()];
       if (!key) return;
       e.preventDefault();

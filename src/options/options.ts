@@ -243,6 +243,8 @@ void (async () => {
   bindText('userName', 'userName');
   bindSelect('dateFormat', 'dateFormat');
   bindCheck('includeTime', 'includeTime');
+  bindCheck('keepEditable', 'keepEditable');
+  bindCheck('stripHiddenInfo', 'stripHiddenInfo');
   bindSelect('defaultZoom', 'defaultZoom');
   bindPdfMode();
   renderExclusions();

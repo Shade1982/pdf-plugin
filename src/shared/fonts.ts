@@ -60,6 +60,8 @@ const CSS_FAMILY: Record<Exclude<FontFamily, 'document'>, string> = {
 
 /** What a whiteout box learnt about the text it replaces. */
 export interface DocFontInfo {
+  /** Where the font came from: detected under a whiteout (default) or picked from the computer's fonts. */
+  source?: 'document' | 'installed';
   /** PDF font name (BaseFont, subset prefix stripped), when known. */
   name?: string;
   /** CSS family list for the on-screen preview (pdf.js' loaded face first); valid until the document reloads. */
@@ -133,7 +135,9 @@ export function cssFontFamily(family: FontFamily | undefined, docFont?: DocFontI
 
 /** Bold/italic as they should be rendered: a document font already carries its own weight and slant. */
 export function effectiveWeight(style: TextStyle): { bold: boolean; italic: boolean } {
-  if (style.fontFamily === 'document' && style.docFont?.css) return { bold: false, italic: false };
+  // A font detected in the document already carries its weight and slant; a picked installed
+  // family is referenced by family name, so weight/slant select the face.
+  if (style.fontFamily === 'document' && style.docFont?.css && style.docFont.source !== 'installed') return { bold: false, italic: false };
   return { bold: !!style.bold, italic: !!style.italic };
 }
 

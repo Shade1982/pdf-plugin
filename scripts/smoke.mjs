@@ -38,6 +38,8 @@ async function makeTestPdf(jpeg) {
 let pdfBytes = await makeTestPdf();
 /** A Chromium-printed PDF with embedded TrueType subsets (scenario 7c); filled in once the browser is up. */
 let invoiceBytes = pdfBytes;
+/** The file saved in scenario 7b, served again in 7d. */
+let editedBytes = pdfBytes;
 /** Requests per path (query string stripped) – used to prove attachments are fetched exactly once. */
 const hits = {};
 const server = createServer((req, res) => {
@@ -55,6 +57,9 @@ const server = createServer((req, res) => {
     case '/invoice.pdf':
       res.writeHead(200, { 'Content-Type': 'application/pdf' });
       return res.end(Buffer.from(invoiceBytes));
+    case '/edited.pdf':
+      res.writeHead(200, { 'Content-Type': 'application/pdf' });
+      return res.end(Buffer.from(editedBytes));
     // --- PDF handling scenarios ---
     case '/inline.pdf':
       return pdf({ 'Content-Disposition': 'inline; filename="Jaar overzicht (2026).pdf"; filename*=UTF-8\'\'Jaar%20overzicht%20%282026%29.pdf' });
@@ -140,7 +145,9 @@ context.on('page', (p) => {
   pdfBytes = await makeTestPdf(Uint8Array.from(await jp.screenshot({ type: 'jpeg', quality: 90, clip: { x: 0, y: 0, width: 400, height: 300 } })));
   await jp.setContent(`<html><body style="font-family:'DejaVu Serif',serif;font-size:13px;margin:60px">
     <h2 style="font-family:'DejaVu Sans',sans-serif">Invoice 2026-0042</h2>
-    <p>Total amount due: <b>EUR 1.234,56</b> within 30 days.</p></body></html>`);
+    <p>Total amount due: <b>EUR 1.234,56</b> within 30 days.</p>
+    <p>Pay to IBAN NL91 ABNA 0417 1643 00, contact billing@example.com. Reference ACME-2026.</p>
+    <p>Second mention of ACME-2026 here, and a BSN 111222333 for the record.</p></body></html>`);
   invoiceBytes = Uint8Array.from(await jp.pdf({ format: 'A4' }));
   await jp.close();
 }
@@ -422,11 +429,24 @@ await ePage.click('#pagesPanel .thumb[data-page="2"] .thumb-actions button:last-
 await ePage.waitForFunction(() => document.querySelector('#pageCount')?.textContent === '1', null, { timeout: 15_000 });
 await ePage.waitForTimeout(500);
 check((await ePage.locator('.overlay').count()) >= 5, 'overlays survive deleting a page');
+// Saving with redactions shows a summary first; confirm it (and check what it says).
+const confirmRedactions = async (p, expectations) => {
+  await p.click('#btnSave');
+  await p.waitForSelector('dialog.dlg .redact-summary', { timeout: 30_000 });
+  const summary = await p.evaluate(() => document.querySelector('dialog.dlg .dlg-body')?.textContent ?? '');
+  for (const [re, label] of expectations) check(re.test(summary), `${label} (${JSON.stringify(summary.slice(0, 200))})`);
+  await p.click('dialog.dlg .dlg-footer button.primary');
+};
 const [eDownload] = await Promise.all([
-  ePage.waitForEvent('download', { timeout: 20_000 }).catch(async (e) => {
+  ePage.waitForEvent('download', { timeout: 30_000 }).catch(async (e) => {
     throw new Error(`${e.message}\ntoasts: ${await ePage.evaluate(() => [...document.querySelectorAll('.toast')].map((n) => n.textContent).join(' | '))}\nerrors: ${errors.join('\n')}`);
   }),
-  ePage.click('#btnSave'),
+  confirmRedactions(ePage, [
+    [/Page 1: .*character/, 'summary lists removed characters'],
+    [/image\(s\) partly blanked/, 'summary lists the partly blanked JPEG'],
+    [/Hidden information/, 'summary mentions hidden information'],
+    [/Verified: no text remains/, 'summary states the pdf.js verification'],
+  ]),
 ]);
 const ePath = resolve(outDir, 'edited.pdf');
 await eDownload.saveAs(ePath);
@@ -452,6 +472,22 @@ check(eSubtypes.includes('/Highlight') && eSubtypes.includes('/Text'), `highligh
 }
 await ePage.screenshot({ path: resolve(outDir, 'viewer-editing.png') });
 await ePage.close();
+
+// 7d. Reopen the saved file: the edits come back editable (embedded record), redactions stay final.
+{
+  const rp = await context.newPage();
+  rp.on('pageerror', (e) => errors.push(`[pageerror] ${e.message}`));
+  editedBytes = await (await import('node:fs/promises')).readFile(ePath);
+  await rp.goto(`${base}/edited.pdf`, { waitUntil: 'commit' });
+  await rp.waitForURL((u) => u.href.startsWith(`chrome-extension://${extId}/viewer.html`), { waitUntil: 'commit', timeout: 10_000 });
+  await rp.waitForSelector('.pdfViewer .page[data-loaded="true"] canvas', { timeout: 20_000 });
+  await rp.waitForSelector('.overlay', { timeout: 10_000 });
+  const restored = await rp.evaluate(() => ({ toast: document.getElementById('toast')?.textContent ?? '', overlays: [...document.querySelectorAll('.overlay')].map((n) => n.className), text: [...document.querySelectorAll('.textLayer span')].map((s) => s.textContent).join('|') }));
+  check(/restored/.test(restored.toast) && restored.overlays.length >= 5, `reopened file restores its edits (${JSON.stringify(restored.toast)}, ${restored.overlays.length} overlays)`);
+  check(restored.overlays.some((c) => /\btext\b/.test(c)) && !restored.overlays.some((c) => /redact-pending/.test(c)), 'restored whiteout is an editable text box and no longer a pending redaction');
+  check(!/Sign here|PDF Studio smoke/.test(restored.text), `redacted text stays gone in the embedded base (${JSON.stringify(restored.text)})`);
+  await rp.close();
+}
 
 // 7c. Whiteout on a real embedded font: the replacement is typed in the document's own font,
 // positioned on the original baseline; glyphs the subset lacks come from the same font installed
@@ -488,7 +524,7 @@ await ePage.close();
   check(det.family === 'document' && Math.abs(det.size - size) < 0.2 && /DejaVuSerif-Bold/.test(det.option), `embedded TrueType font detected under the whiteout (${JSON.stringify(det)})`);
   check(/PDF Studio Local DejaVuSerif-Bold/.test(det.css), 'installed copy of the font found and used for the preview');
   await ip.keyboard.type('9.876,54');
-  const [idl] = await Promise.all([ip.waitForEvent('download'), ip.click('#btnSave')]);
+  const [idl] = await Promise.all([ip.waitForEvent('download', { timeout: 30_000 }), confirmRedactions(ip, [[/Page 1: .*character/, 'invoice summary lists removed characters']])]);
   const iPath = resolve(outDir, 'invoice-edited.pdf');
   await idl.saveAs(iPath);
   const iToast = await ip.evaluate(() => document.getElementById('toast')?.textContent ?? '');
@@ -505,6 +541,64 @@ await ePage.close();
   check(first && Math.abs(first.transform[5] - f) < 0.75, `replacement sits on the original baseline (${first?.transform[5]?.toFixed(2)} vs ${f.toFixed(2)})`);
   check(bases.filter((b) => /DejaVuSerif-Bold/.test(b)).length === 2 && !bases.some((b) => /Times|Helvetica/.test(b)), `document font reused, missing digits embedded from the installed DejaVu Serif Bold (${bases.join(', ')})`);
   await ip.close();
+}
+
+// 7e. Redact from selection, from the find bar, and by pattern (marks only; applied on save).
+{
+  const xp = await context.newPage();
+  xp.on('pageerror', (e) => errors.push(`[pageerror] ${e.message}`));
+  await xp.goto(`${base}/invoice.pdf`, { waitUntil: 'commit' });
+  await xp.waitForURL((u) => u.href.startsWith(`chrome-extension://${extId}/viewer.html`), { waitUntil: 'commit', timeout: 10_000 });
+  await xp.waitForSelector('.pdfViewer .page[data-loaded="true"] .textLayer span', { timeout: 20_000 });
+  await xp.waitForTimeout(500);
+  // Selection → context menu → Redact selection.
+  const span = await xp.locator('.textLayer span').filter({ hasText: 'billing@example.com' }).first().boundingBox();
+  await xp.mouse.move(span.x + 2, span.y + span.height / 2);
+  await xp.mouse.down();
+  await xp.mouse.move(span.x + span.width - 2, span.y + span.height / 2, { steps: 5 });
+  await xp.mouse.up();
+  await xp.mouse.click(span.x + span.width / 2, span.y + span.height / 2, { button: 'right' });
+  await xp.waitForSelector('.context-menu');
+  await xp.click('.context-menu button:has-text("Redact selection")');
+  check((await xp.locator('.overlay.redact-pending').count()) >= 1, 'context menu marks the selection for redaction');
+  // Find bar → Redact all.
+  await xp.click('#btnFind');
+  await xp.fill('#findInput', 'ACME-2026');
+  await xp.click('#findRedactAll');
+  await xp.waitForSelector('dialog.dlg');
+  check(/2 occurrence/.test(await xp.locator('dialog.dlg').textContent()), 'find & redact all counts both occurrences');
+  await xp.click('dialog.dlg .dlg-footer button.primary');
+  await xp.waitForTimeout(300);
+  const afterFind = await xp.locator('.overlay.redact-pending').count();
+  check(afterFind >= 3, `find & redact all added marks for every occurrence (${afterFind} marks)`);
+  // Pattern dialog: IBAN + BSN.
+  await xp.click('#ddDocument');
+  await xp.click('#btnRedactPatterns');
+  await xp.waitForSelector('dialog.dlg .pattern-picker');
+  await xp.click('dialog.dlg .dlg-footer button:has-text("Scan document")');
+  await xp.waitForSelector('dialog.dlg .pattern-list', { timeout: 20_000 });
+  const found = await xp.locator('dialog.dlg .pattern-list li').allTextContents();
+  check(found.some((f) => /IBAN.*NL91 ABNA 0417 1643 00/.test(f)) && found.some((f) => /BSN.*111222333/.test(f)), `pattern scan finds the IBAN and BSN (${JSON.stringify(found)})`);
+  check(!found.some((f) => /1\.234,56|2026/.test(f)), 'pattern scan does not flag the amount or the year');
+  await xp.click('dialog.dlg .dlg-footer button:has-text("Mark for redaction")');
+  await xp.waitForTimeout(300);
+  const total = await xp.locator('.overlay.redact-pending').count();
+  check(total >= afterFind + 2, `pattern matches added as pending redactions (${total} marks)`);
+  // Save: everything marked must be gone from the file.
+  const [xdl] = await Promise.all([
+    xp.waitForEvent('download', { timeout: 30_000 }).catch(async (e) => {
+      throw new Error(`${e.message}\ntoast: ${await xp.evaluate(() => document.getElementById('toast')?.textContent)}\ndialog: ${await xp.evaluate(() => document.querySelector('dialog.dlg')?.textContent)}\nerrors: ${errors.join('\n')}`);
+    }),
+    confirmRedactions(xp, [[/character\(s\)/, 'summary for marked redactions']]),
+  ]);
+  const xPath = resolve(outDir, 'invoice-redacted.pdf');
+  await xdl.saveAs(xPath);
+  const pdfjs = await import('pdfjs-dist/legacy/build/pdf.mjs');
+  const xPdf = await pdfjs.getDocument({ data: new Uint8Array(await (await import('node:fs/promises')).readFile(xPath)), useWorkerFetch: false, verbosity: 0 }).promise;
+  const xText = (await (await xPdf.getPage(1)).getTextContent()).items.map((i) => i.str ?? '').join(' ');
+  await xPdf.loadingTask.destroy();
+  check(!/billing@example|ACME-2026|NL91|1643|111222333/.test(xText) && /within 30 days/.test(xText), `all marked text removed, the rest kept (${JSON.stringify(xText)})`);
+  await xp.close();
 }
 
 // 8. Find bar.

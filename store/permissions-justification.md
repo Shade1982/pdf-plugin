@@ -11,7 +11,7 @@ PDF Studio is a PDF viewer/editor. All processing happens locally; no data is co
 | `contextMenus` | Adds "Open link in PDF Studio" / "Open this page in PDF Studio" to the right-click menu. |
 | `web_accessible_resources: viewer.html` | Required so the redirect rule can target the extension's viewer page. |
 | CSP `wasm-unsafe-eval` | pdf.js uses WebAssembly decoders (JBIG2, JPEG 2000, ICC colour) for image rendering. No remote code; all code is in the package. |
-| Local Font Access (`queryLocalFonts`, runtime prompt – not a manifest permission) | Optional. When the user replaces text ("Whiteout & type over") whose font is embedded in the PDF, the extension asks for that one font by PostScript name so the replacement can be set in the genuine font; the browser shows its own permission prompt the first time. The font's embedding licence (OS/2 fsType) is honoured, font data is kept in memory only, the installed font list is never enumerated, and declining simply falls back to bundled open-source look-alike fonts. |
+| Local Font Access (`queryLocalFonts`, runtime prompt – not a manifest permission) | Optional. When the user replaces text ("Whiteout & type over") whose font is embedded in the PDF, the extension asks for that one font by PostScript name so the replacement can be set in the genuine font; the browser shows its own permission prompt the first time. The font's embedding licence (OS/2 fsType) is honoured, font data is kept in memory only, the installed font list is only enumerated when the user opens the "Installed font…" picker in the text tool, and declining simply falls back to bundled open-source look-alike fonts. |
 
 Remote network access by the extension:
 1. Fetching the PDF the user chose to open (from the URL they navigated to).

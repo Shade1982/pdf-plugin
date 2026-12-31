@@ -3,8 +3,9 @@ import { describe, expect, it } from 'vitest';
 import * as pdfjs from 'pdfjs-dist/legacy/build/pdf.mjs';
 import { redactDocument, pruneUnreachable, type Box } from '../src/pdf/redact';
 import { verifyRedaction } from '../src/pdf/redact-verify';
+import { pageGlyphs } from '../src/pdf/pdfjs-glyphs';
 import { tokenizeContent } from '../src/pdf/content';
-import { flattenOverlays } from '../src/pdf/edit';
+import { flattenOverlays, type RedactionSummary } from '../src/pdf/edit';
 import { undoPredictor } from '../src/pdf/redact-image';
 
 async function textOf(bytes: Uint8Array, page = 1): Promise<string> {
@@ -21,7 +22,7 @@ async function textOf(bytes: Uint8Array, page = 1): Promise<string> {
 async function verify(bytes: Uint8Array, rects: Map<number, Box[]>) {
   const pdf = await pdfjs.getDocument({ data: bytes.slice(), useWorkerFetch: false, verbosity: 0 }).promise;
   try {
-    return await verifyRedaction(pdf, rects);
+    return await verifyRedaction(pdfjs as unknown as { OPS: Record<string, number> }, pdf, rects);
   } finally {
     await pdf.loadingTask.destroy();
   }
@@ -95,6 +96,35 @@ describe('redactDocument – text', () => {
     expect(after).toContain('Line three stays');
     expect(after).not.toContain('two');
     expect(await verify(out, rects)).toEqual([]);
+  });
+
+  it('keeps every kerning gap in order when several boxes hit one string', async () => {
+    const doc = await PDFDocument.create();
+    const page = doc.addPage([600, 200]);
+    const font = await doc.embedFont(StandardFonts.Helvetica);
+    page.drawText('aa XX bb YY cc', { x: 20, y: 100, size: 12, font });
+    const bytes = await doc.save();
+    // Boxes from the actual glyph positions (pdf-lib's width helper applies kerning that drawText does not).
+    const src = await pdfjs.getDocument({ data: bytes.slice(), useWorkerFetch: false, verbosity: 0 }).promise;
+    const srcGlyphs = await pageGlyphs(pdfjs as unknown as { OPS: Record<string, number> }, await src.getPage(1));
+    await src.loadingTask.destroy();
+    const span = (ch: string) => {
+      const g = srcGlyphs.filter((x) => x.unicode === ch);
+      return { x0: g[0]!.box.x0 + 0.2, y0: 95, x1: g[g.length - 1]!.box.x1 - 0.2, y1: 112 };
+    };
+    const rects = new Map([[1, [span('X'), span('Y')]]]);
+    const out = await redacted(bytes, rects);
+    expect(await verify(out, rects)).toEqual([]);
+    const pdf = await pdfjs.getDocument({ data: out.slice(), useWorkerFetch: false, verbosity: 0 }).promise;
+    const glyphs = await pageGlyphs(pdfjs as unknown as { OPS: Record<string, number> }, await pdf.getPage(1));
+    await pdf.loadingTask.destroy();
+    const orig = await pdfjs.getDocument({ data: bytes.slice(), useWorkerFetch: false, verbosity: 0 }).promise;
+    const before = await pageGlyphs(pdfjs as unknown as { OPS: Record<string, number> }, await orig.getPage(1));
+    await orig.loadingTask.destroy();
+    const first = (list: typeof glyphs, ch: string) => list.find((g) => g.unicode === ch)!.box.x0;
+    expect(glyphs.map((g) => g.unicode).join('')).toBe('aa  bb  cc');
+    expect(first(glyphs, 'b')).toBeCloseTo(first(before, 'b'), 3);
+    expect(first(glyphs, 'c')).toBeCloseTo(first(before, 'c'), 3);
   });
 
   it('keeps following text in place under Tz, Tc, Tw and Ts', async () => {
@@ -467,15 +497,134 @@ describe('review regressions', () => {
     expect(pageContent(after)).toMatch(/\/RdFm\d+ Do/);
   });
 
-  it('warns when a painted path is only partly covered', async () => {
+  it('cuts the covered part out of filled paths that cross a box', async () => {
     const doc = await PDFDocument.create();
     const page = doc.addPage([200, 200]);
     page.drawRectangle({ x: 20, y: 20, width: 100, height: 20, color: rgb(0, 0, 1) });
     const warnings: string[] = [];
-    await redacted(doc, new Map([[1, [{ x0: 60, y0: 10, x1: 200, y1: 50 }]]]), warnings);
+    const out = await redacted(doc, new Map([[1, [{ x0: 60, y0: 10, x1: 200, y1: 50 }]]]), warnings);
+    expect(warnings).toEqual([]);
+    const content = pageContent(await PDFDocument.load(out));
+    // pdf-lib draws in a space translated to (20, 20); the remainder is x 0..40 of the original 0..100.
+    const nums = [...content.matchAll(/^(-?[\d.]+) (-?[\d.]+) [ml]$/gm)].map((m) => [Number(m[1]), Number(m[2])]);
+    expect(nums.length).toBeGreaterThanOrEqual(4);
+    expect(Math.max(...nums.map((p) => p[0]!))).toBeCloseTo(40, 3);
+    expect(Math.min(...nums.map((p) => p[0]!))).toBeCloseTo(0, 3);
+    expect(content).not.toMatch(/^100 /m);
+  });
+
+  it('cuts strokes at the box edge, allowing for the line width', async () => {
+    const doc = await PDFDocument.create();
+    const page = doc.addPage([200, 200]);
+    page.drawLine({ start: { x: 10, y: 100 }, end: { x: 190, y: 100 }, thickness: 4, color: rgb(1, 0, 0) });
+    const out = await redacted(doc, new Map([[1, [{ x0: 80, y0: 90, x1: 120, y1: 110 }]]]));
+    const content = pageContent(await PDFDocument.load(out));
+    const xs = [...content.matchAll(/^(-?[\d.]+) 100 [ml]$/gm)].map((m) => Number(m[1])).sort((a, b) => a - b);
+    expect(xs).toEqual([10, 78, 122, 190]);
+    expect(content).toMatch(/S\n/);
+  });
+
+  it('keeps holes of outlined glyphs when clipping (even-odd / nested contours)', async () => {
+    const doc = await PDFDocument.create();
+    const page = doc.addPage([200, 200]);
+    // An "O": outer square 20..120 with inner counter 40..100, nonzero with opposite winding.
+    page.node.set(PDFName.of('Contents'), doc.context.register(doc.context.flateStream(
+      '0 0 1 rg 20 20 m 120 20 l 120 120 l 20 120 l h 40 40 m 40 100 l 100 100 l 100 40 l h f')));
+    const out = await redacted(doc, new Map([[1, [{ x0: 110, y0: 0, x1: 200, y1: 200 }]]]));
+    const content = pageContent(await PDFDocument.load(out));
+    const rings = content.split(/\nh\n/).length - 1;
+    expect(rings).toBe(2); // outer remainder + hole
+    const xs = [...content.matchAll(/^(-?[\d.]+) -?[\d.]+ [ml]$/gm)].map((m) => Number(m[1]));
+    expect(Math.max(...xs)).toBe(110); // nothing reaches into the box (x ≥ 110)
+  });
+
+  it('keeps overlapping same-wound contours solid under the nonzero rule (table grid as one path)', async () => {
+    const doc = await PDFDocument.create();
+    const page = doc.addPage([200, 200]);
+    // A cross: horizontal bar 0..100 × 48..52 and vertical bar 48..52 × 0..100, both counter-clockwise.
+    page.node.set(PDFName.of('Contents'), doc.context.register(doc.context.flateStream(
+      '0 0 1 rg 0 48 m 100 48 l 100 52 l 0 52 l h 48 0 m 52 0 l 52 100 l 48 100 l h f')));
+    const out = await redacted(doc, new Map([[1, [{ x0: 90, y0: 40, x1: 200, y1: 60 }]]]));
+    const content = pageContent(await PDFDocument.load(out));
+    // Nonzero: the overlap (48..52 × 48..52) stays filled, so the result is one ring (a cross cut at x = 90).
+    expect(content.split(/\nh\n/).length - 1).toBe(1);
+    const xs = [...content.matchAll(/^(-?[\d.]+) -?[\d.]+ [ml]$/gm)].map((m) => Number(m[1]));
+    expect(Math.max(...xs)).toBe(90);
+    // Even-odd on the same geometry punches the overlap out: two more rings.
+    const doc2 = await PDFDocument.create();
+    doc2.addPage([200, 200]).node.set(PDFName.of('Contents'), doc2.context.register(doc2.context.flateStream(
+      '0 0 1 rg 0 48 m 100 48 l 100 52 l 0 52 l h 48 0 m 52 0 l 52 100 l 48 100 l h f*')));
+    const content2 = pageContent(await PDFDocument.load(await redacted(doc2, new Map([[1, [{ x0: 90, y0: 40, x1: 200, y1: 60 }]]]))));
+    expect(content2).toMatch(/f\*/);
+    expect(content2.split(/\nh\n/).length - 1).toBeGreaterThan(1);
+  });
+
+  it('keeps a nonzero path whole (with a warning) when its fill rule cannot be reproduced exactly', async () => {
+    const doc = await PDFDocument.create();
+    const page = doc.addPage([200, 200]);
+    // Two overlapping counter-clockwise squares plus a clockwise one: winding 2 and -1 regions.
+    page.node.set(PDFName.of('Contents'), doc.context.register(doc.context.flateStream(
+      '0 0 1 rg 0 0 m 60 0 l 60 60 l 0 60 l h 30 30 m 90 30 l 90 90 l 30 90 l h 150 150 m 150 190 l 190 190 l 190 150 l h f')));
+    const warnings: string[] = [];
+    const out = await redacted(doc, new Map([[1, [{ x0: 80, y0: 0, x1: 200, y1: 100 }]]]), warnings);
     expect(warnings).toEqual(['pathPartiallyCovered:1']);
-    const none: string[] = [];
-    await redacted(doc, new Map([[1, [{ x0: 10, y0: 10, x1: 200, y1: 50 }]]]), none);
-    expect(none).toEqual([]);
+    expect(pageContent(await PDFDocument.load(out))).toContain('90 90 l');
+  });
+
+  it('still warns when a path cannot be clipped (singular matrix)', async () => {
+    const doc = await PDFDocument.create();
+    const page = doc.addPage([200, 200]);
+    page.node.set(PDFName.of('Contents'), doc.context.register(doc.context.flateStream(
+      'q 1 0 0 0 0 100 cm 0 0 1 rg 20 0 m 120 0 l S Q')));
+    const warnings: string[] = [];
+    await redacted(doc, new Map([[1, [{ x0: 60, y0: 90, x1: 200, y1: 110 }]]]), warnings);
+    expect(warnings).toEqual(['pathPartiallyCovered:1']);
+  });
+});
+
+describe('stripHiddenInfo', () => {
+  it('removes metadata, bookmarks, attachments and scripts and reports them', async () => {
+    const doc = await PDFDocument.create();
+    doc.setTitle('Secret project');
+    doc.setAuthor('Ada');
+    const page = doc.addPage([200, 200]);
+    await doc.attach(new Uint8Array([1, 2, 3]), 'orig.pdf', { mimeType: 'application/pdf' });
+    doc.catalog.set(PDFName.of('Outlines'), doc.context.register(doc.context.obj({ Type: 'Outlines', Count: 0 })));
+    doc.catalog.set(PDFName.of('OpenAction'), doc.context.obj({ S: 'JavaScript', JS: PDFString.of('app.alert(1)') }));
+    page.node.set(PDFName.of('AA'), doc.context.obj({ O: { S: 'JavaScript', JS: PDFString.of('x') } }));
+    const bytes = await doc.save({ updateFieldAppearances: false, useObjectStreams: false });
+    expect(Buffer.from(bytes).toString('latin1')).toContain('/EmbeddedFiles');
+
+    let summary: RedactionSummary | undefined;
+    const out = await flattenOverlays(bytes, [{ id: 'c', page: 1, kind: 'check', x: 10, y: 10, w: 10, h: 10 }], { stripHiddenInfo: true, onRedactionSummary: (s) => (summary = s) });
+    const text = Buffer.from(out).toString('latin1');
+    expect(text).not.toContain('Secret project');
+    expect(text).not.toMatch(/Ada\b/);
+    expect(text).not.toContain('/EmbeddedFile');
+    expect(text).not.toContain('/AF ');
+    expect(text).not.toContain('app.alert');
+    expect(text).not.toContain('/Outlines');
+    expect(summary?.hiddenInfo).toEqual({ metadata: true, bookmarks: true, attachments: 2, scripts: 2 }); // name tree entry + AF entry
+    const after = await PDFDocument.load(out);
+    expect(after.getPageCount()).toBe(1);
+    expect(after.getTitle()).toBeUndefined();
+  });
+
+  it('reports what redaction removed per page', async () => {
+    const doc = await PDFDocument.create();
+    const font = await doc.embedFont(StandardFonts.Helvetica);
+    const page = doc.addPage([300, 200]);
+    page.drawText('Hello secret', { x: 20, y: 100, size: 12, font });
+    addImage(doc, page, 'Im1', 150, 90, 40, 20);
+    page.drawRectangle({ x: 20, y: 20, width: 100, height: 20, color: rgb(0, 0, 1) });
+    let summary: RedactionSummary | undefined;
+    await flattenOverlays(await doc.save(), [{ id: 'b', page: 1, kind: 'rect', x: 10, y: 80, w: 280, h: 40, fill: '#000000', strokeWidth: 0, redact: true }], { onRedactionSummary: (s) => (summary = s) });
+    expect(summary?.pages).toHaveLength(1);
+    const s = summary!.pages[0]!;
+    expect(s.page).toBe(1);
+    expect(s.glyphs).toBe(12);
+    expect(s.textRuns).toBe(1);
+    expect(s.imagesRemoved).toBe(1);
+    expect(s.pathsRemoved + s.pathsClipped + s.pathsKept).toBe(0);
   });
 });
