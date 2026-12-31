@@ -39,7 +39,7 @@ import {
   type RGB,
 } from 'pdf-lib';
 import { ANNOTATION_KINDS, SHAPE_KINDS, type Overlay, type Point } from '../shared/types';
-import { BUNDLED_FONTS, alignOffset, isBundledFamily, standardFamilyOf, type BundledFamily, type StandardFamily } from '../shared/fonts';
+import { BUNDLED_FONTS, alignOffset, isBundledFamily, standardFamilyOf, type BundledFamily, type DocFontInfo, type StandardFamily } from '../shared/fonts';
 import { loadDocFont, siblingFonts, type DocFont } from './doc-font';
 import { displayedRectToPdf, normalizeRotation, type PageBox, type Rect } from './geometry';
 import { pruneUnreachable, redactDocument, type Box, type FontUse, type RedactOptions } from './redact';
@@ -58,6 +58,8 @@ export interface FlattenOptions {
   verifyRedaction?: (bytes: Uint8Array, redactions: Map<number, Box[]>) => Promise<void>;
   /** Supplies the bytes of a bundled font (public/fonts) so it can be embedded; null when unavailable. */
   loadFont?: (family: BundledFamily, bold: boolean, italic: boolean) => Promise<Uint8Array | null>;
+  /** Supplies the same font from the computer's font store, if installed and embeddable. */
+  loadInstalledFont?: (font: DocFontInfo) => Promise<{ bytes: Uint8Array; subsetAllowed: boolean; name: string } | null>;
   /** Reports characters that had to be drawn in a stand-in font because the requested font lacks them. */
   onTextFallback?: (info: TextFallback) => void;
 }
@@ -408,7 +410,8 @@ export async function flattenOverlays(pdfBytes: Uint8Array, overlays: Overlay[],
   let removedFonts = new Map<Box, FontUse[]>();
   if (redactions.byPage.size) {
     removedFonts = (await redactDocument(doc, redactions.byPage, options.redact)).fonts;
-    if (options.verifyRedaction) await options.verifyRedaction(await doc.save({ useObjectStreams: false }), redactions.byPage);
+    // getForm() during redaction primes pdf-lib's form cache; never let save() regenerate appearances.
+    if (options.verifyRedaction) await options.verifyRedaction(await doc.save({ useObjectStreams: false, updateFieldAppearances: false }), redactions.byPage);
   }
   const text = new TextWriter(doc, options, (ov) => {
     const box = redactions.byOverlay.get(ov);
@@ -490,7 +493,7 @@ export async function flattenOverlays(pdfBytes: Uint8Array, overlays: Overlay[],
   }
 
   if (redactions.byPage.size) pruneUnreachable(doc);
-  return doc.save({ useObjectStreams: false });
+  return doc.save({ useObjectStreams: false, updateFieldAppearances: false });
 }
 
 // ---------------------------------------------------------------------------
@@ -506,6 +509,9 @@ interface GlyphSource {
   /** Advance of one encoded character, in points at `size`. */
   width(char: string, bytes: Uint8Array, size: number): number;
 }
+
+/** A chain entry: a ready source, or a loader that is only run when earlier sources lack a glyph. */
+type ChainEntry = GlyphSource | (() => Promise<GlyphSource | null>);
 
 interface TextRun {
   source: GlyphSource;
@@ -524,6 +530,7 @@ class TextWriter {
   private readonly docFonts = new Map<PDFDict, GlyphSource | null>();
   private readonly libFonts = new Map<string, Promise<GlyphSource | null>>();
   private readonly pageKeys = new Map<PDFPage, Map<GlyphSource, PDFName>>();
+  private readonly siblings = new Map<string, DocFont[]>();
   private fontkitRegistered = false;
   private readonly doc: PDFDocument;
   private readonly options: FlattenOptions;
@@ -537,9 +544,10 @@ class TextWriter {
 
   /** Returns false when some character cannot be drawn by any font in the chain. */
   async draw(page: PDFPage, ov: Overlay, geo: { anchor: Point; width: number; height: number; rotate: number; opacity: number }): Promise<boolean> {
-    const chain = await this.chainFor(ov);
+    const chain = this.chainFor(ov);
     const size = ov.fontSize ?? 12;
-    const laid = (ov.text ?? '').split('\n').map((line) => this.layout(line, chain, size));
+    const laid: Array<TextRun[] | null> = [];
+    for (const line of (ov.text ?? '').split('\n')) laid.push(await this.layout(line, chain, size));
     if (laid.some((l) => l === null)) return false;
     const lines = laid as TextRun[][];
 
@@ -578,15 +586,24 @@ class TextWriter {
     return true;
   }
 
-  /** Splits a line into runs, each drawn by the first source in the chain that has the glyph. */
-  private layout(line: string, chain: GlyphSource[], size: number): TextRun[] | null {
+  /** Splits a line into runs, each drawn by the first source in the chain that has the glyph (loading sources on demand). */
+  private async layout(line: string, chain: ChainEntry[], size: number): Promise<TextRun[] | null> {
     const runs: TextRun[] = [];
     for (const ch of line) {
       let hit: { source: GlyphSource; bytes: Uint8Array } | null = null;
-      for (const source of chain) {
-        const bytes = source.encode(ch);
+      for (let i = 0; i < chain.length; i++) {
+        let entry = chain[i]!;
+        if (typeof entry === 'function') {
+          const loaded = await entry();
+          if (!loaded) {
+            chain.splice(i--, 1);
+            continue;
+          }
+          chain[i] = entry = loaded;
+        }
+        const bytes = entry.encode(ch);
         if (bytes) {
-          hit = { source, bytes };
+          hit = { source: entry, bytes };
           break;
         }
       }
@@ -602,9 +619,9 @@ class TextWriter {
     return runs;
   }
 
-  private reportFallback(ov: Overlay, lines: TextRun[][], chain: GlyphSource[]): void {
-    if (!this.options.onTextFallback || chain.length < 2) return;
-    const primary = chain[0]!;
+  private reportFallback(ov: Overlay, lines: TextRun[][], chain: ChainEntry[]): void {
+    const primary = chain[0];
+    if (!this.options.onTextFallback || typeof primary !== 'object') return;
     // Only meaningful when the user asked for a specific font that lacked glyphs.
     if (ov.fontFamily !== 'document' && !isBundledFamily(ov.fontFamily ?? 'helvetica')) return;
     const byFont = new Map<string, Set<string>>();
@@ -619,8 +636,8 @@ class TextWriter {
 
   // ----- font chain
 
-  private async chainFor(ov: Overlay): Promise<GlyphSource[]> {
-    const chain: GlyphSource[] = [];
+  private chainFor(ov: Overlay): ChainEntry[] {
+    const chain: ChainEntry[] = [];
     const family = ov.fontFamily ?? 'helvetica';
     if (family === 'document') {
       const uses = this.removedFonts(ov);
@@ -628,7 +645,10 @@ class TextWriter {
       if (primary) {
         chain.push(primary);
         const base = loadDocFont(uses[0]!.dict, uses[0]!.ref, this.doc.context)?.baseFont ?? '';
-        for (const sib of siblingFonts(this.doc, base, uses[0]!.dict)) {
+        let sibs = this.siblings.get(base);
+        if (!sibs) this.siblings.set(base, (sibs = siblingFonts(this.doc, base, uses[0]!.dict)));
+        for (const sib of sibs) {
+          if (sib.dict === uses[0]!.dict) continue;
           const src = this.docSource(sib.dict, sib.ref);
           if (src) chain.push(src);
         }
@@ -638,17 +658,15 @@ class TextWriter {
           if (src && !chain.includes(src)) chain.push(src);
         }
       }
-      const twin = ov.docFont?.twin;
-      if (twin) {
-        const src = await this.libSource(twin, !!ov.bold, !!ov.italic);
-        if (src) chain.push(src);
-      }
+      // The real font from this computer beats a look-alike.
+      const docFont = ov.docFont;
+      if (docFont?.name) chain.push(() => this.installedSource(docFont));
+      const twin = docFont?.twin;
+      if (twin) chain.push(() => this.libSource(twin, !!ov.bold, !!ov.italic));
     } else if (isBundledFamily(family)) {
-      const src = await this.libSource(family, !!ov.bold, !!ov.italic);
-      if (src) chain.push(src);
+      chain.push(() => this.libSource(family, !!ov.bold, !!ov.italic));
     }
-    const standard = await this.standardSource(standardFontFor(ov));
-    if (standard) chain.push(standard);
+    chain.push(() => this.standardSource(standardFontFor(ov)));
     return chain;
   }
 
@@ -695,6 +713,31 @@ class TextWriter {
     return p;
   }
 
+  private installedSource(docFont: DocFontInfo): Promise<GlyphSource | null> {
+    const id = `installed:${docFont.installed ?? docFont.name}`;
+    let p = this.libFonts.get(id);
+    if (!p) {
+      p = (async () => {
+        const found = await this.options.loadInstalledFont?.(docFont);
+        if (!found) return null;
+        try {
+          if (!this.fontkitRegistered) {
+            const { default: fontkit } = await import('@pdf-lib/fontkit');
+            this.doc.registerFontkit(fontkit);
+            this.fontkitRegistered = true;
+          }
+          const font = await this.doc.embedFont(found.bytes, { subset: found.subsetAllowed });
+          // Same font as the document's, so label it alike: using it is not a visible fallback.
+          return this.wrapLibFont(font, docFont.name ?? found.name);
+        } catch {
+          return null;
+        }
+      })();
+      this.libFonts.set(id, p);
+    }
+    return p;
+  }
+
   private standardSource(name: StandardFonts): Promise<GlyphSource | null> {
     const id = `std:${name}`;
     let p = this.libFonts.get(id);
@@ -706,12 +749,20 @@ class TextWriter {
   }
 
   private wrapLibFont(font: PDFFont, label: string): GlyphSource {
+    // fontkit-backed fonts do not throw for missing characters; they map them to glyph 0 (.notdef).
+    const fk = (font as unknown as { embedder?: { font?: { hasGlyphForCodePoint?: (cp: number) => boolean } } }).embedder?.font;
     const source: GlyphSource = {
       label,
       register: (page) => this.keyFor(page, source, () => this.newKey(page, font.ref)),
       encode: (ch) => {
+        if (fk?.hasGlyphForCodePoint) {
+          for (const c of ch) if (!fk.hasGlyphForCodePoint(c.codePointAt(0)!)) return null;
+        }
         try {
-          return hexToBytes(font.encodeText(ch).asString());
+          const bytes = hexToBytes(font.encodeText(ch).asString());
+          // Glyph id 0 in a 2-byte CID encoding is .notdef as well.
+          if (fk && bytes.length === 2 && bytes[0] === 0 && bytes[1] === 0) return null;
+          return bytes;
         } catch {
           return null;
         }

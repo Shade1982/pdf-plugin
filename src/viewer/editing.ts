@@ -268,6 +268,10 @@ export class ToolOptionsBar {
     this.font.value = String(style.fontSize);
     this.family.value = style.fontFamily;
     for (const key of Object.keys(this.toggles) as StyleToggle[]) this.toggles[key].setAttribute('aria-pressed', String(style[key]));
+    // A document font already has its weight and slant; bold/italic only apply to stand-in fonts.
+    const docFontActive = style.fontFamily === 'document' && !!this.editing?.docFont?.css;
+    this.toggles.bold.disabled = docFontActive;
+    this.toggles.italic.disabled = docFontActive;
     this.aligns.forEach((b) => b.setAttribute('aria-pressed', String(b.dataset['align'] === style.align)));
     this.hint.textContent = vis.hint ? t(vis.hint) : '';
     const anyVisible = vis.color || vis.fill || vis.stroke || vis.opacity || vis.font || vis.typography || vis.sigSize || vis.hint;

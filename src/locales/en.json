@@ -1040,6 +1040,9 @@
   "redactTextFallback": {
     "message": "Page $1: text under a black-out box uses a font that could not be measured; the whole text run was removed."
   },
+  "redactPathKept": {
+    "message": "Page $1: a drawing (vector graphic, outlined text or signature stroke) extends beyond a black-out box; it is covered but not removed. Enlarge the box to cover it entirely if it must go."
+  },
   "redactVerifyFailed": {
     "message": "Redaction could not be verified on page $1 – text is still present under a box. The file was not saved."
   },

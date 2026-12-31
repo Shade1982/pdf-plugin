@@ -25,8 +25,9 @@ DYNAMIC STAMPS
 • Create your own stamps with custom text, colour and border.
 
 EDIT
-• Whiteout & type over: drag across text to cover it and type the replacement – in Helvetica, Times or Courier with bold, italic, underline, strikethrough and alignment.
-• Black-out boxes, rectangles, ellipses, lines, arrows, freehand pen, insert images; undo/redo.
+• Whiteout & type over: drag across text and type the replacement – set in the document's own font, size and position, so the edit is inconspicuous. Other text can use Helvetica, Times, Courier or bundled look-alikes of Arial, Times New Roman, Courier New, Calibri, Cambria and Georgia, with bold, italic, underline, strikethrough and alignment.
+• Redaction: text, images and annotations under a black-out or whiteout box are removed from the saved file, not just hidden – nothing to copy, search or recover. The result is verified before saving.
+• Rectangles, ellipses, lines, arrows, freehand pen, insert images; undo/redo.
 • Highlight, underline, strikethrough and sticky notes – saved as real PDF annotations that other readers show too.
 • Organise pages: reorder, rotate, delete, insert from another PDF, extract, crop.
 • Headers, footers, page numbers and watermarks.

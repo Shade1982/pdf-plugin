@@ -454,8 +454,10 @@ await ePage.screenshot({ path: resolve(outDir, 'viewer-editing.png') });
 await ePage.close();
 
 // 7c. Whiteout on a real embedded font: the replacement is typed in the document's own font,
-// positioned on the original baseline, with per-glyph fallback for glyphs the subset lacks.
+// positioned on the original baseline; glyphs the subset lacks come from the same font installed
+// on this machine (DejaVu Serif Bold is present here) once the local-fonts permission is granted.
 {
+  await context.grantPermissions(['local-fonts']);
   const pdfjs = await import('pdfjs-dist/legacy/build/pdf.mjs');
   const src = await pdfjs.getDocument({ data: invoiceBytes.slice(), useWorkerFetch: false, verbosity: 0 }).promise;
   const srcPage = await src.getPage(1);
@@ -482,14 +484,15 @@ await ePage.close();
   await ip.mouse.move(ibox.x + (rect.x + rect.w) * ik, ibox.y + (rect.y + rect.h) * ik, { steps: 6 });
   await ip.mouse.up();
   await ip.waitForSelector('.overlay.text textarea');
-  const det = { family: await ip.inputValue('#optFontFamily'), size: Number(await ip.inputValue('#optFontSize')), option: await ip.locator('#optFontDocument').textContent() };
+  const det = { family: await ip.inputValue('#optFontFamily'), size: Number(await ip.inputValue('#optFontSize')), option: await ip.locator('#optFontDocument').textContent(), css: await ip.locator('.overlay.text textarea').evaluate((n) => n.style.fontFamily) };
   check(det.family === 'document' && Math.abs(det.size - size) < 0.2 && /DejaVuSerif-Bold/.test(det.option), `embedded TrueType font detected under the whiteout (${JSON.stringify(det)})`);
+  check(/PDF Studio Local DejaVuSerif-Bold/.test(det.css), 'installed copy of the font found and used for the preview');
   await ip.keyboard.type('9.876,54');
   const [idl] = await Promise.all([ip.waitForEvent('download'), ip.click('#btnSave')]);
   const iPath = resolve(outDir, 'invoice-edited.pdf');
   await idl.saveAs(iPath);
   const iToast = await ip.evaluate(() => document.getElementById('toast')?.textContent ?? '');
-  check(/987/.test(iToast) && /Times-Bold/.test(iToast), `glyphs missing from the subset are reported with the stand-in font (${JSON.stringify(iToast)})`);
+  check(iToast.trim() === 'Saved', `no fallback notice: missing glyphs came from the installed font (${JSON.stringify(iToast)})`);
   const iDoc = await PDFDocument.load(await (await import('node:fs/promises')).readFile(iPath));
   const fontsDict = iDoc.getPage(0).node.Resources()?.lookup(PN.of('Font'));
   const bases = [...fontsDict.entries()].map(([, v]) => String(iDoc.context.lookup(v).get(PN.of('BaseFont'))));
@@ -500,7 +503,7 @@ await ePage.close();
   const first = outItems.find((i) => i.str.startsWith('9'));
   check(!newText.includes('1.234,56') && newText.includes('9.876,54'), `amount replaced in the saved invoice (${JSON.stringify(newText)})`);
   check(first && Math.abs(first.transform[5] - f) < 0.75, `replacement sits on the original baseline (${first?.transform[5]?.toFixed(2)} vs ${f.toFixed(2)})`);
-  check(bases.some((b) => /DejaVuSerif-Bold/.test(b)) && bases.some((b) => /Times-Bold/.test(b)) && !bases.some((b) => /Helvetica/.test(b)), `document font reused, Times-Bold only for the missing digits (${bases.join(', ')})`);
+  check(bases.filter((b) => /DejaVuSerif-Bold/.test(b)).length === 2 && !bases.some((b) => /Times|Helvetica/.test(b)), `document font reused, missing digits embedded from the installed DejaVu Serif Bold (${bases.join(', ')})`);
   await ip.close();
 }
 

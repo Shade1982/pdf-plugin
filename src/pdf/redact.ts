@@ -39,7 +39,7 @@ export interface Box {
   y1: number;
 }
 
-export type RedactWarningKind = 'imageRemoved' | 'inlineImageRemoved' | 'unmeasurableText';
+export type RedactWarningKind = 'imageRemoved' | 'inlineImageRemoved' | 'unmeasurableText' | 'pathPartiallyCovered';
 
 export interface RedactWarning {
   kind: RedactWarningKind;
@@ -312,11 +312,18 @@ interface ProcessResult {
   touchedMcids: Set<number>;
 }
 
-/** Drops XObject resources the rewritten content no longer draws, so pruning can remove them. */
-function dropUnusedXObjects(resources: PDFDict, used: Set<string>, context: PDFContext): void {
+/**
+ * Drops the XObject entries whose uses were all removed or replaced, so pruning can delete the
+ * objects. Entries that were never touched stay: nested forms or Type 3 glyphs may still resolve
+ * names through the page's resources even though the page content itself does not draw them.
+ */
+function dropReplacedXObjects(resources: PDFDict, touched: Set<string>, used: Set<string>, context: PDFContext): void {
   const xobjs = subDict(resources, 'XObject', context);
   if (!xobjs) return;
-  for (const [key] of xobjs.entries()) if (!used.has(key.decodeText())) xobjs.delete(key);
+  for (const [key] of xobjs.entries()) {
+    const name = key.decodeText();
+    if (touched.has(name) && !used.has(name)) xobjs.delete(key);
+  }
 }
 
 async function processContent(ctx: Ctx, job: Job): Promise<ProcessResult> {
@@ -326,6 +333,7 @@ async function processContent(ctx: Ctx, job: Job): Promise<ProcessResult> {
   const fontCache = new Map<string, FontInfo>();
   const touchedMcids = new Set<number>();
   const usedXObjects = new Set<string>();
+  const touchedXObjects = new Set<string>();
 
   let gs: GState = { ctm: job.ctm, font: null, fontDict: null, fontRef: null, size: 0, charSpacing: 0, wordSpacing: 0, hscale: 1, leading: 0, rise: 0 };
   const stack: GState[] = [];
@@ -368,6 +376,9 @@ async function processContent(ctx: Ctx, job: Job): Promise<ProcessResult> {
   const flushPath = (paintOp: ContentOp) => {
     const box = pathPoints.length ? boxOf(pathPoints) : null;
     const remove = box !== null && insideAny(job.rects, box) && paintOp.op !== 'n';
+    // A drawing that only partly enters a box (outlined text, a signature stroke, a logo) is kept
+    // whole: it stays covered, but it is still in the file, so say so.
+    if (box !== null && !remove && paintOp.op !== 'n' && hitAny(job.rects, box)) warn(ctx, 'pathPartiallyCovered', job.pageNumber);
     if (remove && !pathHasClip) {
       // Drop construction and painting entirely.
     } else if (remove) {
@@ -491,6 +502,7 @@ async function processContent(ctx: Ctx, job: Job): Promise<ProcessResult> {
   const markTouched = () => {
     for (const mc of mcStack) mc.touched = true;
   };
+
 
   const nextLine = (tx: number, ty: number) => {
     tlm = mul([1, 0, 0, 1, tx, ty], tlm);
@@ -645,11 +657,13 @@ async function processContent(ctx: Ctx, job: Job): Promise<ProcessResult> {
 
       // ----- XObjects and inline images
       case 'Do': {
+        const original = o[0]?.kind === 'name' ? o[0].value : null;
         const used = await drawXObject(ctx, job, op, gs.ctm, out, (name) => {
           const xobjs = subDict(job.resources, 'XObject', context);
           return xobjs ? (context.lookup(xobjs.get(PDFName.of(name))) ?? null) : null;
         }, markTouched);
         if (used) usedXObjects.add(used);
+        if (original && used !== original) touchedXObjects.add(original);
         break;
       }
       case 'BI': {
@@ -685,7 +699,7 @@ async function processContent(ctx: Ctx, job: Job): Promise<ProcessResult> {
   }
   // Unterminated path at end of stream: keep it.
   for (const p of pathOps) out.raw(job.bytes, p.start, p.end);
-  dropUnusedXObjects(job.resources, usedXObjects, context);
+  dropReplacedXObjects(job.resources, touchedXObjects, usedXObjects, context);
   return { bytes: out.toBytes(), touchedMcids };
 }
 
@@ -882,7 +896,7 @@ function imageRegions(ctm: Matrix, rects: Box[], dict: PDFDict, context: PDFCont
 const IMAGE_FILTERS = new Set(['DCTDecode', 'DCT', 'JPXDecode', 'JBIG2Decode', 'CCITTFaxDecode', 'CCF']);
 
 /** Returns a new image stream ref with the regions blanked, or null when the image cannot be processed. */
-async function redactImage(ctx: Ctx, image: PDFStream, regions: ImageRegion[]): Promise<PDFRef | null> {
+async function redactImage(ctx: Ctx, image: PDFStream, regions: ImageRegion[], asSoftMask = false): Promise<PDFRef | null> {
   const { context } = ctx;
   const dict = image.dict;
   const filters = filterNames(dict, context);
@@ -908,7 +922,10 @@ async function redactImage(ctx: Ctx, image: PDFStream, regions: ImageRegion[]): 
     const ncomp = isMask ? 1 : componentCount(dict.get(PDFName.of('ColorSpace')), context);
     if (!ncomp) return null;
     const parms = dictOf(dict.get(PDFName.of('DecodeParms')), context) ?? (arrayOf(dict.get(PDFName.of('DecodeParms')), context) ? lastDict(arrayOf(dict.get(PDFName.of('DecodeParms')), context)!, context) : null);
-    const blanked = blankImageRegion(raw, { width, height, bpc, components: ncomp, predictor: parms ? predictorOf(parms, context) : null }, regions);
+    // Stencil masks paint where the sample is 0 (default Decode), so clear them with 1-bits instead.
+    const decode = numbersOf(dict.get(PDFName.of('Decode')), context);
+    const fillOnes = isMask && !(decode && decode[0] === 1);
+    const blanked = blankImageRegion(raw, { width, height, bpc, components: ncomp, predictor: parms ? predictorOf(parms, context) : null, fillOnes }, regions);
     if (!blanked) return null;
     stream = context.flateStream(blanked, {});
   } else if ((imageFilter === 'DCTDecode' || imageFilter === 'DCT') && ctx.options.decodeJpeg) {
@@ -933,10 +950,16 @@ async function redactImage(ctx: Ctx, image: PDFStream, regions: ImageRegion[]): 
     }
     newDict.set(PDFName.of('Width'), PDFNumber.of(pixels.width));
     newDict.set(PDFName.of('Height'), PDFNumber.of(pixels.height));
-    newDict.set(PDFName.of('ColorSpace'), PDFName.of('DeviceRGB'));
     newDict.set(PDFName.of('BitsPerComponent'), PDFNumber.of(8));
     newDict.delete(PDFName.of('Decode'));
-    if (ctx.options.encodeJpeg) {
+    // Soft masks must stay single-channel (DeviceGray); the browser decoded them to RGB.
+    const gray = asSoftMask || componentCount(dict.get(PDFName.of('ColorSpace')), context) === 1;
+    newDict.set(PDFName.of('ColorSpace'), PDFName.of(gray ? 'DeviceGray' : 'DeviceRGB'));
+    if (gray) {
+      const g = new Uint8Array(pixels.width * pixels.height);
+      for (let i = 0, j = 0; i < pixels.data.length; i += 4, j++) g[j] = pixels.data[i]!;
+      stream = context.flateStream(g, {});
+    } else if (ctx.options.encodeJpeg) {
       stream = context.stream(await ctx.options.encodeJpeg(pixels), { Filter: 'DCTDecode' });
     } else {
       const rgb = new Uint8Array(pixels.width * pixels.height * 3);
@@ -959,7 +982,7 @@ async function redactImage(ctx: Ctx, image: PDFStream, regions: ImageRegion[]): 
       const mw = numOf(context.lookup(maskObj.dict.get(PDFName.of('Width')))) ?? width;
       const mh = numOf(context.lookup(maskObj.dict.get(PDFName.of('Height')))) ?? height;
       const scaled = regions.map((r) => ({ x0: Math.floor((r.x0 / width) * mw), x1: Math.ceil((r.x1 / width) * mw), y0: Math.floor((r.y0 / height) * mh), y1: Math.ceil((r.y1 / height) * mh) }));
-      const maskRef = await redactImage(ctx, maskObj, scaled);
+      const maskRef = await redactImage(ctx, maskObj, scaled, key === 'SMask');
       if (maskRef) stream.dict.set(PDFName.of(key), maskRef);
       else stream.dict.delete(PDFName.of(key));
     }

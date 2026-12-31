@@ -37,12 +37,20 @@ match exactly.
 
 Embedded fonts are usually subsets that only contain the glyphs the document
 used. When you type a character the font lacks, that character alone falls
-back – first to another copy of the same font elsewhere in the document, then
-to a bundled metric‑compatible twin (Liberation Sans/Serif/Mono for Arial,
-Times New Roman and Courier New; Carlito for Calibri; Caladea for Cambria;
-Gelasio for Georgia), and finally to a standard font – and the save confirmation
-tells you which characters were affected. The on‑screen preview uses the same
-loaded font, so missing glyphs already look different while you type.
+back, in this order:
+
+1. another copy of the same font elsewhere in the document;
+2. **the same font installed on your computer** – the browser asks once whether
+   PDF Studio may use your installed fonts (Edge/Chrome only); the font's own
+   embedding licence is respected and nothing is stored;
+3. a bundled metric‑compatible twin (Liberation Sans/Serif/Mono for Arial,
+   Times New Roman and Courier New; Carlito for Calibri; Caladea for Cambria;
+   Gelasio for Georgia);
+4. a standard font.
+
+Only steps 3 and 4 are visible; the save confirmation then tells you which
+characters were affected. The on‑screen preview uses the same fonts, so missing
+glyphs already look different while you type.
 
 ## Redaction
 

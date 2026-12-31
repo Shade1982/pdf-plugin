@@ -1040,6 +1040,9 @@
   "redactTextFallback": {
     "message": "Pagina $1: tekst onder een zwart vlak gebruikt een lettertype dat niet gemeten kon worden; de hele tekstregel is verwijderd."
   },
+  "redactPathKept": {
+    "message": "Pagina $1: een tekening (vectorafbeelding, tekst als contour of handtekeninglijn) steekt buiten een zwart vlak uit; die is afgedekt maar niet verwijderd. Vergroot het vlak zodat het de tekening volledig bedekt als die weg moet."
+  },
   "redactVerifyFailed": {
     "message": "De redactie kon niet worden geverifieerd op pagina $1 – er staat nog tekst onder een vlak. Het bestand is niet opgeslagen."
   },

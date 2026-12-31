@@ -100,6 +100,17 @@ export function bytesToDataUrl(bytes: Uint8Array, mime: string): string {
   return `data:${mime};base64,${btoa(bin)}`;
 }
 
+async function pdfLibAccepts(bytes: Uint8Array, mime: 'image/jpeg' | 'image/png'): Promise<boolean> {
+  try {
+    const { PDFDocument } = await import('pdf-lib');
+    const doc = await PDFDocument.create();
+    const img = mime === 'image/jpeg' ? await doc.embedJpg(bytes) : await doc.embedPng(bytes);
+    return img.width > 0 && img.height > 0;
+  } catch {
+    return false;
+  }
+}
+
 export interface EmbeddableImage {
   dataUrl: string;
   /** Pixel size as displayed (EXIF orientation applied). */
@@ -117,7 +128,8 @@ export async function imageFileToDataUrl(file: Blob): Promise<EmbeddableImage> {
   const bitmap = await createImageBitmap(file);
   try {
     const mime = canEmbedVerbatim(bytes, bitmap.width, bitmap.height);
-    if (mime) return { dataUrl: bytesToDataUrl(bytes, mime), width: bitmap.width, height: bitmap.height };
+    // Make sure pdf-lib can actually parse it now, rather than failing at Save time.
+    if (mime && (await pdfLibAccepts(bytes, mime))) return { dataUrl: bytesToDataUrl(bytes, mime), width: bitmap.width, height: bitmap.height };
     const ratio = Math.min(1, MAX_EMBED_SIDE / Math.max(bitmap.width, bitmap.height));
     const canvas = document.createElement('canvas');
     canvas.width = Math.round(bitmap.width * ratio);

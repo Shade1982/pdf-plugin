@@ -18,6 +18,8 @@ export interface RawImageInfo {
   bpc: number;
   components: number;
   predictor: { predictor: number; colors: number; bpc: number; columns: number } | null;
+  /** Write 1-bits instead of 0-bits (stencil masks: 1 = leave unpainted with the default Decode). */
+  fillOnes?: boolean;
 }
 
 export interface DecodedPixels {
@@ -48,28 +50,31 @@ export function blankImageRegion(raw: Uint8Array, info: RawImageInfo, regions: I
     if (x1 <= x0 || y1 <= y0) continue;
     const bitStart = x0 * bitsPerPixel;
     const bitEnd = x1 * bitsPerPixel;
-    for (let y = y0; y < y1; y++) zeroBits(data, y * rowBytes, bitStart, bitEnd);
+    for (let y = y0; y < y1; y++) setBits(data, y * rowBytes, bitStart, bitEnd, info.fillOnes ? 1 : 0);
   }
   return data;
 }
 
-function zeroBits(data: Uint8Array, rowOffset: number, bitStart: number, bitEnd: number): void {
+function setBits(data: Uint8Array, rowOffset: number, bitStart: number, bitEnd: number, value: 0 | 1): void {
   let firstByte = bitStart >> 3;
   const lastByte = (bitEnd - 1) >> 3;
   const headBits = bitStart & 7;
   const tailBits = bitEnd & 7;
+  const apply = (index: number, mask: number) => {
+    if (value) data[rowOffset + index]! |= mask;
+    else data[rowOffset + index]! &= ~mask & 0xff;
+  };
   if (firstByte === lastByte) {
-    const mask = (0xff >> headBits) & (tailBits ? (0xff << (8 - tailBits)) & 0xff : 0xff);
-    data[rowOffset + firstByte]! &= ~mask & 0xff;
+    apply(firstByte, (0xff >> headBits) & (tailBits ? (0xff << (8 - tailBits)) & 0xff : 0xff));
     return;
   }
   if (headBits) {
-    data[rowOffset + firstByte]! &= (0xff << (8 - headBits)) & 0xff;
+    apply(firstByte, 0xff >> headBits);
     firstByte++;
   }
   const fullEnd = tailBits ? lastByte : lastByte + 1;
-  if (fullEnd > firstByte) data.fill(0, rowOffset + firstByte, rowOffset + fullEnd);
-  if (tailBits) data[rowOffset + lastByte]! &= 0xff >> tailBits;
+  if (fullEnd > firstByte) data.fill(value ? 0xff : 0, rowOffset + firstByte, rowOffset + fullEnd);
+  if (tailBits) apply(lastByte, (0xff << (8 - tailBits)) & 0xff);
 }
 
 export function undoPredictor(raw: Uint8Array, p: RawImageInfo['predictor'] & object): Uint8Array | null {

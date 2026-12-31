@@ -25,8 +25,9 @@ DYNAMISCHE STEMPELS
 • Maak eigen stempels met eigen tekst, kleur en rand.
 
 BEWERKEN
-• Wit maken & overtypen: sleep over tekst om die af te dekken en typ de vervangende tekst – in Helvetica, Times of Courier, vet, cursief, onderstreept, doorgehaald en uitgelijnd.
-• Zwarte balken, rechthoeken, ellipsen, lijnen, pijlen, pen uit de vrije hand, afbeeldingen invoegen; ongedaan maken/opnieuw.
+• Wit maken & overtypen: sleep over tekst en typ de vervangende tekst – in het lettertype, de grootte en op de positie van het origineel, zodat de wijziging niet opvalt. Andere tekst kan in Helvetica, Times, Courier of meegeleverde evenbeelden van Arial, Times New Roman, Courier New, Calibri, Cambria en Georgia, vet, cursief, onderstreept, doorgehaald en uitgelijnd.
+• Redactie: tekst, afbeeldingen en annotaties onder een zwart of wit vlak worden uit het opgeslagen bestand verwijderd, niet alleen verborgen – niets te kopiëren, zoeken of terug te halen. Het resultaat wordt vóór het opslaan gecontroleerd.
+• Rechthoeken, ellipsen, lijnen, pijlen, pen uit de vrije hand, afbeeldingen invoegen; ongedaan maken/opnieuw.
 • Markeren, onderstrepen, doorhalen en notities – opgeslagen als echte PDF-annotaties die andere lezers ook tonen.
 • Pagina's ordenen: volgorde wijzigen, draaien, verwijderen, invoegen uit een andere PDF, uitpakken, bijsnijden.
 • Kop- en voetteksten, paginanummers en watermerken.

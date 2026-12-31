@@ -48,6 +48,15 @@ export function loadDocFont(dict: PDFDict, ref: PDFRef | null, context: PDFConte
       map = null;
     }
   }
+  if (map?.size && subtype !== 'Type0') {
+    // Simple fonts have 1-byte codes; some producers still write 2-byte codes in ToUnicode.
+    const fixed = new Map<string, Uint8Array>();
+    for (const [text, code] of map) {
+      const value = beInt(code);
+      if (value <= 0xff) fixed.set(text, Uint8Array.of(value));
+    }
+    map = fixed;
+  }
   if (!map?.size && subtype !== 'Type0') map = simpleFontMap(dict, context, baseFont);
   if (!map?.size) return null;
   const table = map;

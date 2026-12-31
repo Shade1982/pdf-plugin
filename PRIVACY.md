@@ -1,6 +1,6 @@
 # Privacy Policy – PDF Studio
 
-_Last updated: 17 December 2026_
+_Last updated: 31 December 2026_
 
 PDF Studio is a browser extension for viewing, filling, signing, stamping, merging, summarising and printing PDF files. It is designed to work **entirely on your device**.
 
@@ -12,6 +12,7 @@ PDF Studio is a browser extension for viewing, filling, signing, stamping, mergi
 | **Signatures, custom stamps, settings** (your name, date format, language, preferences) | Stored in the extension's local storage (`chrome.storage.local`) on your device. | **No.** They are not synced or uploaded. |
 | **Document text for AI summaries** | Only when you click **Summary**. If your browser offers a built‑in on‑device AI model (Edge/Chrome Prompt or Summarizer API), the text is processed locally by the browser. If you have configured an external, OpenAI‑compatible endpoint in Settings, the extracted text of the document is sent to **that endpoint of your choice** together with the API key you entered. | **Only if you configure an external endpoint, and only when you request a summary.** You choose the provider; their privacy terms apply. Nothing is sent by default. |
 | **API key for an external AI endpoint** | Stored in the extension's local storage on your device and sent only to the endpoint you configured. | Only to the endpoint you configured. |
+| **Fonts installed on your computer** | Only when you use **Whiteout & type over** on text whose font is embedded in the PDF, and only after you allow it in the browser's one‑time prompt: the extension asks the browser for *that specific font* (by name) so the replacement text can use the genuine font. The font file is read into memory, its embedding licence is checked, and a subset is embedded in the PDF you save. Nothing is stored and the list of installed fonts is never enumerated. You can decline the prompt; a bundled look‑alike font is used instead. | **No.** |
 | **Browsing activity** | To open PDFs automatically, the extension checks whether a page you navigate to is a PDF (URL ending in `.pdf`, or `Content-Type: application/pdf`). This check happens locally and is not recorded. | **No.** |
 
 ## What the extension does **not** do
@@ -27,6 +28,7 @@ PDF Studio is a browser extension for viewing, filling, signing, stamping, mergi
 | Access to all websites (`<all_urls>`), `declarativeNetRequest`, `webNavigation` | To open PDFs from any website in PDF Studio instead of the default viewer (via declarative browser rules – the extension does not read your traffic), and to load the PDF you opened. PDFs a website marks as a download are left to the browser. You can exclude websites or turn interception off in the popup or Settings. |
 | `storage` | To save your settings, signatures and stamps locally. |
 | `contextMenus` | For the “Open link in PDF Studio” right‑click menu entry. |
+| Local fonts (browser prompt, not a manifest permission) | Optional; see “Fonts installed on your computer” above. |
 
 ## Your control
 

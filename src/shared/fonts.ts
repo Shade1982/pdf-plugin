@@ -64,6 +64,8 @@ export interface DocFontInfo {
   name?: string;
   /** CSS family list for the on-screen preview (pdf.js' loaded face first); valid until the document reloads. */
   css?: string;
+  /** PostScript name of the same font found installed on this computer, when the user allowed that. */
+  installed?: string;
   /** Closest families when the document font itself cannot be used. */
   twin: BundledFamily | null;
   standard: StandardFamily;

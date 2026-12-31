@@ -2,6 +2,7 @@ import 'pdfjs-dist/web/pdf_viewer.css';
 import type { PDFDocumentProxy } from 'pdfjs-dist';
 import { applyPageOps, extractPages, flattenOverlays, insertPages, pdfPageCount, TEXT_PAD, type PageOp, type TextFallback } from '../pdf/edit';
 import { stripSubsetPrefix } from '../pdf/doc-font';
+import { candidateNames, findInstalledFont, previewFamily } from './local-fonts';
 import { RedactError, type Box, type RedactWarning } from '../pdf/redact';
 import type { DecodedPixels } from '../pdf/redact-image';
 import { verifyRedaction } from '../pdf/redact-verify';
@@ -321,7 +322,7 @@ interface TextLine {
  * written with the document's own font on save), its size, the baseline and
  * left edge of the covered text, the line pitch and the text colour.
  */
-tools.detectText = async (pageNumber, rect) => {
+tools.detectText = async (pageNumber, rect, update) => {
   if (!doc) return null;
   const pageView = viewer.getPageView(pageNumber - 1) as { pdfPage?: pdfjs.PDFPageProxy; viewport?: { rotation: number }; canvas?: HTMLCanvasElement | null } | undefined;
   const pdfPage = pageView?.pdfPage ?? (await doc.pdf.getPage(pageNumber));
@@ -378,6 +379,15 @@ tools.detectText = async (pageNumber, rect) => {
     bold: loaded?.bold ?? classified.bold,
     italic: loaded?.italic ?? classified.italic,
   };
+  // Still within the drag gesture, so the browser may ask for permission to read installed fonts.
+  // Not awaited: the text box should open at once even if the prompt is showing.
+  if (docFont.name) {
+    void findInstalledFont(candidateNames(docFont.name, docFont.bold, docFont.italic)).then((installed) => {
+      if (!installed) return;
+      const family = previewFamily(installed);
+      update({ docFont: { ...docFont, installed: installed.postscriptName, css: family ? `"${fontName}", "${family}"` : docFont.css } });
+    });
+  }
 
   const out: Partial<Overlay> = { fontSize: size, docFont, bold: docFont.bold, italic: docFont.italic };
   lines.sort((p, q) => p.baseline - q.baseline);
@@ -465,6 +475,10 @@ async function exportBytes(): Promise<Uint8Array> {
       redact: { decodeJpeg, encodeJpeg, onWarning: reportRedactWarning },
       verifyRedaction: checkRedaction,
       loadFont: loadBundledFont,
+      loadInstalledFont: async (font) => {
+        const hit = await findInstalledFont(font.installed ? [font.installed] : candidateNames(font.name ?? '', font.bold, font.italic));
+        return hit ? { bytes: hit.bytes, subsetAllowed: hit.subsetAllowed, name: hit.postscriptName } : null;
+      },
       onTextFallback: (f: TextFallback) => exportNotices.push(t('textFallbackGlyphs', f.page, f.chars, f.usedFont)),
     });
   } catch (e) {
@@ -494,7 +508,7 @@ async function loadBundledFont(family: BundledFamily, bold: boolean, italic: boo
 }
 
 function reportRedactWarning(w: RedactWarning): void {
-  const key = w.kind === 'imageRemoved' ? 'redactImageRemoved' : w.kind === 'inlineImageRemoved' ? 'redactInlineImageRemoved' : 'redactTextFallback';
+  const key = w.kind === 'imageRemoved' ? 'redactImageRemoved' : w.kind === 'inlineImageRemoved' ? 'redactInlineImageRemoved' : w.kind === 'pathPartiallyCovered' ? 'redactPathKept' : 'redactTextFallback';
   exportNotices.push(t(key, w.page));
 }
 

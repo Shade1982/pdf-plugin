@@ -74,8 +74,9 @@ export class ToolController {
   /**
    * Inspects the page text under a whiteout box (font, size, baseline, colour) so the
    * replacement text can match it. Returns overlay fields to merge, or null if no text was found.
+   * Slower refinements (e.g. finding the font on this computer) may arrive later via `update`.
    */
-  detectText?: (page: number, rect: { x: number; y: number; w: number; h: number }) => Promise<Partial<Overlay> | null>;
+  detectText?: (page: number, rect: Rect, update: (patch: Partial<Overlay>) => void) => Promise<Partial<Overlay> | null>;
 
   constructor(private overlays: OverlayManager, private container: HTMLElement, onToolChange: (tool: Tool) => void) {
     this.onToolChange = onToolChange;
@@ -319,10 +320,14 @@ export class ToolController {
    * it uses the typography chosen in the options bar and a size derived from the box height.
    */
   private async createWhiteout(page: number, r: Rect, color: string): Promise<void> {
-    const detected = (await this.detectText?.(page, r).catch(() => null)) ?? null;
+    let id: string | null = null;
+    const update = (patch: Partial<Overlay>) => {
+      if (id) this.overlays.update(id, patch, { history: false });
+    };
+    const detected = (await this.detectText?.(page, r, update).catch(() => null)) ?? null;
     const fontSize = Math.max(6, Math.min(72, Math.round(r.h * 0.72)));
     const base: Omit<Overlay, 'id'> = { page, kind: 'text', x: r.x, y: r.y, w: r.w, h: r.h, text: '', fontSize, color, fill: '#ffffff', redact: true, ...textStyleOf(this.style) };
-    this.overlays.add(detected ? { ...base, ...detected, fontFamily: 'document' } : base, { focus: true });
+    id = this.overlays.add(detected ? { ...base, ...detected, fontFamily: 'document' } : base, { focus: true }).id;
   }
 
   private createFromDrag(tool: Tool, page: number, start: Point, end: Point, inkPoints: Point[]) {

@@ -161,3 +161,27 @@ describe('bundled fonts', () => {
     expect(classifyFontName('Consolas')).toMatchObject({ standard: 'courier' });
   });
 });
+
+describe('review regressions', () => {
+  it('treats characters a bundled font lacks as missing (falls through, never .notdef)', async () => {
+    const doc = await PDFDocument.create();
+    doc.addPage([300, 100]);
+    let rasterized = false;
+    const out = await flattenOverlays(
+      await doc.save(),
+      [{ id: 't', page: 1, kind: 'text', x: 10, y: 10, w: 200, h: 30, text: 'abc 山', fontSize: 14, fontFamily: 'carlito' }],
+      { loadFont, rasterizeText: async () => { rasterized = true; return 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=='; } },
+    );
+    expect(rasterized).toBe(true);
+    expect(await textOf(out)).not.toContain('abc');
+  });
+
+  it('normalises 2-byte ToUnicode codes of simple fonts to one byte', async () => {
+    const doc = await PDFDocument.create();
+    const toUnicode = doc.context.flateStream('1 begincodespacerange <0000> <FFFF> endcodespacerange 2 beginbfchar <0041> <0041> <0042> <0042> endbfchar');
+    const dict = doc.context.obj({ Type: 'Font', Subtype: 'Type1', BaseFont: 'Helvetica', Encoding: 'WinAnsiEncoding', ToUnicode: doc.context.register(toUnicode) });
+    const df = loadDocFont(dict, null, doc.context)!;
+    expect([...df.encode('A')!]).toEqual([0x41]);
+    expect([...df.encode('B')!]).toEqual([0x42]);
+  });
+});
