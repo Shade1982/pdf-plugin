@@ -87,7 +87,7 @@ await new Promise((r) => setTimeout(r, 500));
 const opt = await context.newPage();
 await opt.goto(`chrome-extension://${extId}/options.html`);
 const baseSettings = { userName: 'Ada Lovelace', dateFormat: 'locale', includeTime: true, pdfMode: 'smart', excludedSites: [], aiProvider: 'auto', aiEndpoint: 'https://api.openai.com/v1', aiApiKey: '', aiModel: 'gpt-4o-mini', defaultZoom: 'auto' };
-await opt.evaluate((settings) => chrome.storage.local.set({ settings }), { ...baseSettings, language: 'en' });
+await opt.evaluate((settings) => chrome.storage.sync.set({ settings }), { ...baseSettings, language: 'en' });
 
 const page = await context.newPage();
 await page.goto(`${base}/purchase-order-0471.pdf`, { waitUntil: 'domcontentloaded' });
@@ -167,7 +167,7 @@ await page.screenshot({ path: resolve(outDir, '4-combine.png') });
 await page.click('#sidePanel header button');
 
 // 5. Dutch UI with Dutch stamps (options page).
-await opt.evaluate((settings) => chrome.storage.local.set({ settings }), { ...baseSettings, language: 'nl' });
+await opt.evaluate((settings) => chrome.storage.sync.set({ settings }), { ...baseSettings, language: 'nl' });
 await opt.reload();
 await opt.waitForSelector('#stampList .stamp-row img');
 await opt.waitForTimeout(300);

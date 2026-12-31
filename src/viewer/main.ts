@@ -742,6 +742,9 @@ $('btnZoomOut').addEventListener('click', () => viewer.decreaseScale({ drawingDe
 $('btnRotate').addEventListener('click', () => {
   viewer.pagesRotation = (viewer.pagesRotation + 90) % 360;
 });
+$('btnRotateCcw').addEventListener('click', () => {
+  viewer.pagesRotation = (viewer.pagesRotation + 270) % 360;
+});
 
 const pageNumber = $<HTMLInputElement>('pageNumber');
 pageNumber.addEventListener('change', () => {

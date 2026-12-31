@@ -98,6 +98,9 @@
   "tbZoom": {
     "message": "Zoom"
   },
+  "tbRotateCcw": {
+    "message": "Linksom draaien"
+  },
   "tbRotate": {
     "message": "Rechtsom draaien"
   },
@@ -816,7 +819,7 @@
     "message": "API-sleutel"
   },
   "optAiKeyHelp": {
-    "message": "Wordt lokaal opgeslagen in de opslag van de extensie."
+    "message": "Staat bij je andere instellingen in de opslag van de extensie; alleen als browsersynchronisatie aanstaat neemt de browser hem mee in je profiel. Wordt nergens anders heen gestuurd dan naar het eindpunt hierboven."
   },
   "optAiTest": {
     "message": "Verbinding testen"
@@ -1255,6 +1258,9 @@
   },
   "pagesRotate": {
     "message": "Draaien"
+  },
+  "pagesRotateCcwTitle": {
+    "message": "90° linksom draaien"
   },
   "pagesRotateTitle": {
     "message": "90° rechtsom draaien"

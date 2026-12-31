@@ -98,6 +98,9 @@
   "tbZoom": {
     "message": "Zoom"
   },
+  "tbRotateCcw": {
+    "message": "Rotate counter-clockwise"
+  },
   "tbRotate": {
     "message": "Rotate clockwise"
   },
@@ -816,7 +819,7 @@
     "message": "API key"
   },
   "optAiKeyHelp": {
-    "message": "Stored locally in the extension's storage."
+    "message": "Kept in the extension's storage with your other settings; your browser syncs it with your profile only if browser sync is on. Never sent anywhere except the endpoint above."
   },
   "optAiTest": {
     "message": "Test connection"
@@ -1255,6 +1258,9 @@
   },
   "pagesRotate": {
     "message": "Rotate"
+  },
+  "pagesRotateCcwTitle": {
+    "message": "Rotate 90° counter-clockwise"
   },
   "pagesRotateTitle": {
     "message": "Rotate 90° clockwise"

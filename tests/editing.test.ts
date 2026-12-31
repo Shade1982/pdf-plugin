@@ -28,6 +28,14 @@ describe('remapOverlays', () => {
     expect(r!.points).toEqual([{ x: 0, y: 0 }, { x: 50, y: 20 }]);
   });
 
+  it('rotates counter-clockwise (−90°) and undoes a clockwise turn', () => {
+    const [r] = remapOverlays([ov(1)], [{ source: 1, rotate: -90 }], boxes);
+    // Counter-clockwise: (x, y, w, h) = (100, 200, 50, 20) → x' = y = 200, y' = W − x − w = 612 − 150 = 462.
+    expect(r).toMatchObject({ x: 200, y: 462, w: 20, h: 50 });
+    const [back] = remapOverlays([r!], [{ source: 1, rotate: 90 }], new Map([[1, { width: 612, height: 792, rotation: 270 }]]));
+    expect(back).toMatchObject({ x: 100, y: 200, w: 50, h: 20 });
+  });
+
   it('spins text/images around their centre instead of resizing them', () => {
     const [r] = remapOverlays([ov(1, { kind: 'text', text: 'hi' })], [{ source: 1, rotate: 90 }], boxes);
     expect(r).toMatchObject({ w: 50, h: 20, rotation: 90 });

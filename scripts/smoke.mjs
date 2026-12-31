@@ -616,8 +616,9 @@ const settle = (ms = 700) => new Promise((r) => setTimeout(r, ms));
 
 async function setSettings(patch) {
   await sw.evaluate(async (patch) => {
-    const { settings = {} } = await chrome.storage.local.get('settings');
-    await chrome.storage.local.set({ settings: { ...settings, ...patch } });
+    // Settings follow the browser profile (chrome.storage.sync); see src/shared/storage.ts.
+    const { settings = {} } = await chrome.storage.sync.get('settings');
+    await chrome.storage.sync.set({ settings: { ...settings, ...patch } });
   }, patch);
   // Wait until the background has re-applied the rule set. Ids alone are not
   // enough: changing an exclusion's subdomain flag keeps id 100 and only
@@ -626,7 +627,7 @@ async function setSettings(patch) {
   for (;;) {
     const [rules, cur] = await Promise.all([
       sw.evaluate(() => chrome.declarativeNetRequest.getDynamicRules()),
-      sw.evaluate(async () => (await chrome.storage.local.get('settings')).settings ?? {}),
+      sw.evaluate(async () => (await chrome.storage.sync.get('settings')).settings ?? {}),
     ]);
     const ids = rules.map((r) => r.id).sort((a, b) => a - b);
     const mode = cur.pdfMode ?? 'smart';
@@ -906,8 +907,8 @@ check((await opt.locator('#stampList .stamp-row').count()) >= 9, 'options lists 
 await opt.fill('#userName', 'Ada Lovelace');
 await opt.dispatchEvent('#userName', 'change');
 await opt.waitForTimeout(300);
-let stored = await opt.evaluate(() => chrome.storage.local.get('settings'));
-check(stored.settings?.userName === 'Ada Lovelace', 'settings persist to chrome.storage');
+let stored = await opt.evaluate(() => chrome.storage.sync.get('settings'));
+check(stored.settings?.userName === 'Ada Lovelace', 'settings persist to chrome.storage.sync (browser profile)');
 check(await opt.isChecked('input[name="pdfMode"][value="smart"]'), 'options: smart mode is selected by default');
 check((await opt.isVisible('#interceptFrames')) && !(await opt.isChecked('#interceptFrames')), 'options: frame interception is shown for smart mode and off by default');
 await opt.fill('#exclusionHost', 'not a host');
@@ -917,16 +918,16 @@ await opt.fill('#exclusionHost', 'https://InsideBusiness.ING.com/portal');
 await opt.check('#exclusionSubdomains');
 await opt.click('#exclusionForm button[type="submit"]');
 await opt.waitForSelector('#exclusionList li');
-stored = await opt.evaluate(() => chrome.storage.local.get('settings'));
+stored = await opt.evaluate(() => chrome.storage.sync.get('settings'));
 check(JSON.stringify(stored.settings?.excludedSites) === JSON.stringify([{ host: 'insidebusiness.ing.com', includeSubdomains: true }]), 'options: exclusion is normalised and stored');
 check((await opt.textContent('#exclusionList li')).includes('*.insidebusiness.ing.com'), 'options: exclusion listed with subdomain marker');
 await opt.click('#exclusionList li button');
 await opt.waitForSelector('#exclusionList li', { state: 'detached' });
-stored = await opt.evaluate(() => chrome.storage.local.get('settings'));
+stored = await opt.evaluate(() => chrome.storage.sync.get('settings'));
 check(stored.settings?.excludedSites.length === 0, 'options: exclusion removed');
 await opt.check('input[name="pdfMode"][value="always"]');
 await opt.waitForTimeout(300);
-stored = await opt.evaluate(() => chrome.storage.local.get('settings'));
+stored = await opt.evaluate(() => chrome.storage.sync.get('settings'));
 check(stored.settings?.pdfMode === 'always', 'options: mode change persists');
 check(await opt.isHidden('#interceptFrames'), 'options: frame option hidden outside smart mode');
 await opt.check('input[name="pdfMode"][value="smart"]');

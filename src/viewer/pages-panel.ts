@@ -58,8 +58,10 @@ export class PagesPanel {
       const at = this.selected.size ? Math.max(...this.selected) : pdf.numPages;
       void this.host.insertFiles(at);
     });
+    const rotateCcwBtn = el('button', { text: '↺ ' + t('pagesRotate'), title: t('pagesRotateCcwTitle') });
+    rotateCcwBtn.addEventListener('click', () => this.rotateSelected(pdf, -90));
     const rotateBtn = el('button', { text: '↻ ' + t('pagesRotate'), title: t('pagesRotateTitle') });
-    rotateBtn.addEventListener('click', () => this.rotateSelected(pdf));
+    rotateBtn.addEventListener('click', () => this.rotateSelected(pdf, 90));
     const deleteBtn = el('button', { text: t('delete'), class: 'danger' });
     deleteBtn.addEventListener('click', () => void this.deleteSelected(pdf));
     const extractBtn = el('button', { text: t('pagesExtract'), title: t('pagesExtractTitle') });
@@ -78,7 +80,7 @@ export class PagesPanel {
         n.querySelector('input')!.checked = this.selected.has(p);
       });
     });
-    actions.append(insertBtn, rotateBtn, deleteBtn, extractBtn, selectAll);
+    actions.append(insertBtn, rotateCcwBtn, rotateBtn, deleteBtn, extractBtn, selectAll);
     this.root.append(actions, el('p', { class: 'muted', style: 'font-size:11px;padding:0 10px;margin:6px 0 0', text: t('pagesHint') }));
     this.thumbs = el('div', { class: 'thumbs' });
     this.root.append(this.thumbs);
@@ -108,6 +110,11 @@ export class PagesPanel {
       canvas,
       el('div', { class: 'num', text: String(page) }),
     ]);
+    const rotCcw = el('button', { text: '↺', title: t('pagesRotateCcwTitle') });
+    rotCcw.addEventListener('click', (e) => {
+      e.stopPropagation();
+      void this.host.applyOps(this.opsFor(pdf, (p) => (p === page ? { rotate: -90 } : {})));
+    });
     const rot = el('button', { text: '↻', title: t('pagesRotateTitle') });
     rot.addEventListener('click', (e) => {
       e.stopPropagation();
@@ -119,7 +126,7 @@ export class PagesPanel {
       if (pdf.numPages === 1) return toast(t('pagesCannotDeleteLast'), 'error');
       void this.host.applyOps(this.opsFor(pdf).filter((o) => o.source !== page));
     });
-    node.append(el('div', { class: 'thumb-actions' }, [rot, del]));
+    node.append(el('div', { class: 'thumb-actions' }, [rotCcw, rot, del]));
     check.addEventListener('click', (e) => e.stopPropagation());
     check.addEventListener('change', () => {
       if (check.checked) this.selected.add(page);
@@ -181,9 +188,9 @@ export class PagesPanel {
     return Array.from({ length: pdf.numPages }, (_, i) => ({ source: i + 1, ...patch(i + 1) }));
   }
 
-  private rotateSelected(pdf: PDFDocumentProxy) {
+  private rotateSelected(pdf: PDFDocumentProxy, rotate: 90 | -90) {
     const targets = this.selected.size ? this.selected : new Set([this.host.currentPage()]);
-    void this.host.applyOps(this.opsFor(pdf, (p) => (targets.has(p) ? { rotate: 90 } : {})));
+    void this.host.applyOps(this.opsFor(pdf, (p) => (targets.has(p) ? { rotate } : {})));
   }
 
   private async deleteSelected(pdf: PDFDocumentProxy) {

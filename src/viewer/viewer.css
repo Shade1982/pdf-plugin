@@ -314,6 +314,8 @@ body.tool-place .overlayLayer {
   border-radius: 6px;
   padding: 2px;
   box-shadow: var(--shadow);
+  /* The overlay node carries the text colour; the toolbar must use the UI's. */
+  color: var(--text);
 }
 .overlayLayer .overlay.text.selected .fontsize {
   display: flex;

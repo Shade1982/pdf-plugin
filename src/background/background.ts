@@ -120,7 +120,7 @@ chrome.runtime.onStartup.addListener(() => {
 void scheduleRuleSync();
 
 chrome.storage.onChanged.addListener((changes, area) => {
-  if (area !== 'local' || !changes['settings']) return;
+  if ((area !== 'local' && area !== 'sync') || !changes['settings']) return;
   void scheduleRuleSync();
   const before = (changes['settings'].oldValue as { language?: string } | undefined)?.language;
   const after = (changes['settings'].newValue as { language?: string } | undefined)?.language;

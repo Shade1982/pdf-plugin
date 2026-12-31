@@ -163,7 +163,9 @@ the workflow verifies the tag against the manifest and attaches the zip to a Git
 * **Stamps** – set *Your name* and the date format in **Settings** so
   APPROVED/REJECTED stamps carry the right details. REJECTED asks for a
   comment/reason by default. Custom stamps: *Stamp → + New custom stamp* or
-  **Settings → Stamps**.
+  **Settings → Stamps**. Settings and custom stamps follow your browser
+  profile (like bookmarks) when browser sync is on, so you set them up once;
+  signatures stay on the device.
 * **Editing** – *Edit ▾* holds whiteout/black‑out, shapes, pen and image
   insertion; *Markup ▾* holds highlight/underline/strikethrough/notes; *Document ▾*
   opens the page organiser, crop, header/footer and watermark. A bar under the
@@ -191,7 +193,9 @@ the workflow verifies the tag against the manifest and attaches the zip to a Git
 * **AI** – built‑in browser AI requires a recent Edge/Chrome with the Prompt or
   Summarizer API enabled (see `edge://flags`). Otherwise enter an endpoint,
   model and key under **Settings → AI summary** and use *Test connection*.
-  API keys are stored only in the extension's local storage.
+  API keys are stored only in the extension's storage (synced with your
+  browser profile together with the other settings, if you have browser sync
+  turned on).
 
 ## Development
 
