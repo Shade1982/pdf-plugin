@@ -1,4 +1,4 @@
-import type { FontFamily, TextAlign } from './fonts';
+import type { DocFontInfo, FontFamily, TextAlign } from './fonts';
 import type { PdfHandlingMode, SiteExclusion } from './pdf-handling';
 
 export type AiProviderPreference = 'auto' | 'builtin' | 'custom';
@@ -114,6 +114,13 @@ export interface Overlay {
   underline?: boolean;
   strike?: boolean;
   align?: TextAlign;
+  /** For fontFamily 'document': what is known about the font of the replaced text. */
+  docFont?: DocFontInfo;
+  /** Typed text: extra space (points) above the first line / before the text, to line up with replaced text. */
+  padTop?: number;
+  padLeft?: number;
+  /** Typed text: line pitch as a multiple of the font size (default 1.2). */
+  lineHeight?: number;
   /** Text / stroke colour (CSS hex). */
   color?: string;
   /** Fill colour for shapes (CSS hex); undefined = no fill. */

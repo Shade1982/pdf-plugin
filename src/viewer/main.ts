@@ -1,12 +1,13 @@
 import 'pdfjs-dist/web/pdf_viewer.css';
 import type { PDFDocumentProxy } from 'pdfjs-dist';
-import { applyPageOps, extractPages, flattenOverlays, insertPages, pdfPageCount, TEXT_PAD, type PageOp } from '../pdf/edit';
+import { applyPageOps, extractPages, flattenOverlays, insertPages, pdfPageCount, TEXT_PAD, type PageOp, type TextFallback } from '../pdf/edit';
+import { stripSubsetPrefix } from '../pdf/doc-font';
 import { RedactError, type Box, type RedactWarning } from '../pdf/redact';
 import type { DecodedPixels } from '../pdf/redact-image';
 import { verifyRedaction } from '../pdf/redact-verify';
 import type { PageBox } from '../pdf/geometry';
 import { $, el } from '../shared/dom';
-import { alignOffset, cssFont } from '../shared/fonts';
+import { alignOffset, bundledFontPath, classifyFontName, cssFont, type BundledFamily, type DocFontInfo } from '../shared/fonts';
 import { putHandoff, takeHandoff } from '../shared/handoff';
 import { initI18n, localizeDom, t } from '../shared/i18n';
 import { imageFileToDataUrl } from '../shared/image';
@@ -21,7 +22,7 @@ import { TOOL_SHORTCUTS, ToolOptionsBar, remapOverlays } from './editing';
 import { showMergePanel } from './merge-panel';
 import { OverlayManager } from './overlays';
 import { PagesPanel } from './pages-panel';
-import { EventBus, PDFFindController, PDFLinkService, PDFViewer, configurePdfjs, loadPdf, pdfjs } from './pdfjs';
+import { EventBus, PDFFindController, PDFLinkService, PDFViewer, assetUrl, configurePdfjs, loadPdf, pdfjs } from './pdfjs';
 import { printPdf } from './print';
 import { ensureWritable, handleFromDrop, pickOpenFile, pickSaveFile, writeFile } from './save';
 import { openSignatureDialog } from './signature-dialog';
@@ -305,6 +306,137 @@ tools.onCrop = async (page, rect) => {
   await runPageOps(ops);
 };
 
+// ---------- Whiteout: match the replaced text ----------
+
+interface TextLine {
+  /** Displayed baseline y (of the most-covered item) and start x of the covered part. */
+  baseline: number;
+  startX: number;
+  weight: number;
+}
+
+/**
+ * Looks at the page text under a whiteout box and returns overlay fields that
+ * make the replacement match it: the font (previewed with pdf.js' loaded face,
+ * written with the document's own font on save), its size, the baseline and
+ * left edge of the covered text, the line pitch and the text colour.
+ */
+tools.detectText = async (pageNumber, rect) => {
+  if (!doc) return null;
+  const pageView = viewer.getPageView(pageNumber - 1) as { pdfPage?: pdfjs.PDFPageProxy; viewport?: { rotation: number }; canvas?: HTMLCanvasElement | null } | undefined;
+  const pdfPage = pageView?.pdfPage ?? (await doc.pdf.getPage(pageNumber));
+  const vp = pdfPage.getViewport({ scale: 1, rotation: pageView?.viewport?.rotation ?? pdfPage.rotate });
+  const { items, styles } = await pdfPage.getTextContent({ disableNormalization: true });
+  const toDisplayed = (x: number, y: number) => vp.convertToViewportPoint(x, y) as [number, number];
+
+  const perFont = new Map<string, number>();
+  const lines: TextLine[] = [];
+  let size = 0, sizeWeight = 0;
+  for (const raw of items) {
+    if (!('str' in raw) || !raw.str.trim() || !(raw.width > 0)) continue;
+    const [a, b, c, d, e, f] = raw.transform as [number, number, number, number, number, number];
+    const bl = Math.hypot(a, b) || 1, ul = Math.hypot(c, d) || 1;
+    const ux = (a / bl) * raw.width, uy = (b / bl) * raw.width, vx = (c / ul) * raw.height, vy = (d / ul) * raw.height;
+    const corners = [toDisplayed(e, f), toDisplayed(e + ux, f + uy), toDisplayed(e + vx, f + vy), toDisplayed(e + ux + vx, f + uy + vy)];
+    const x0 = Math.min(...corners.map((p) => p[0])), x1 = Math.max(...corners.map((p) => p[0]));
+    const y0 = Math.min(...corners.map((p) => p[1])), y1 = Math.max(...corners.map((p) => p[1]));
+    const ow = Math.min(x1, rect.x + rect.w) - Math.max(x0, rect.x);
+    const oh = Math.min(y1, rect.y + rect.h) - Math.max(y0, rect.y);
+    if (ow <= 1 || oh <= 0.3 * (y1 - y0)) continue;
+    const covered = raw.str.length * Math.min(1, ow / (x1 - x0));
+    perFont.set(raw.fontName, (perFont.get(raw.fontName) ?? 0) + covered);
+    const itemSize = Math.hypot(c, d);
+    size += itemSize * covered;
+    sizeWeight += covered;
+    // Baseline and left edge, only meaningful for text that runs left-to-right on screen.
+    const [sx, sy] = toDisplayed(e, f);
+    const [ex] = toDisplayed(e + ux, f + uy);
+    if (Math.abs(ex - sx) > Math.abs(toDisplayed(e + ux, f + uy)[1] - sy)) {
+      const charW = (ex - sx) / Math.max(1, raw.str.length);
+      // First glyph that is (mostly) inside the box.
+      const firstIn = sx >= rect.x ? sx : sx + Math.ceil((rect.x - sx) / Math.max(charW, 0.1)) * charW;
+      const line = lines.find((l) => Math.abs(l.baseline - sy) < 1.5);
+      if (!line) lines.push({ baseline: sy, startX: firstIn, weight: covered });
+      else {
+        if (covered >= 0.5) line.startX = Math.min(line.startX, firstIn);
+        if (covered > line.weight) Object.assign(line, { baseline: sy, weight: covered });
+      }
+    }
+  }
+  if (!sizeWeight) return null;
+
+  const fontName = [...perFont.entries()].sort((p, q) => q[1] - p[1])[0]![0];
+  size = Math.round((size / sizeWeight) * 10) / 10;
+  const loaded = fontLoadedBy(pdfPage, fontName);
+  const hintFlags = (loaded?.isMonospace ? 1 : 0) | (loaded?.isSerifFont ? 2 : 0);
+  const classified = classifyFontName(loaded?.name ?? '', hintFlags);
+  const docFont: DocFontInfo = {
+    name: loaded?.name ? stripSubsetPrefix(loaded.name) : undefined,
+    css: `"${fontName}", ${styles[fontName]?.fontFamily ?? 'sans-serif'}`,
+    twin: classified.twin,
+    standard: classified.standard,
+    bold: loaded?.bold ?? classified.bold,
+    italic: loaded?.italic ?? classified.italic,
+  };
+
+  const out: Partial<Overlay> = { fontSize: size, docFont, bold: docFont.bold, italic: docFont.italic };
+  lines.sort((p, q) => p.baseline - q.baseline);
+  const first = lines[0];
+  if (first) {
+    // May be slightly negative when the box hugs the text: glyphs then rise a little above the box top.
+    out.padTop = Math.max(-0.3 * size, Math.min(rect.h, first.baseline - rect.y - size * 0.95));
+    out.padLeft = Math.max(0, Math.min(rect.w / 2, first.startX - rect.x - TEXT_PAD));
+    if (lines.length > 1) out.lineHeight = Math.max(0.9, Math.min(2.5, (lines[1]!.baseline - first.baseline) / size));
+  }
+  const color = sampleTextColor(pageView?.canvas ?? null, vp.width, rect);
+  if (color) out.color = color;
+  return out;
+};
+
+/** pdf.js' loaded font object for a text item's fontName, once the page has rendered. */
+function fontLoadedBy(pdfPage: pdfjs.PDFPageProxy, fontName: string): { name?: string; bold?: boolean; italic?: boolean; isSerifFont?: boolean; isMonospace?: boolean } | null {
+  try {
+    const objs = pdfPage.commonObjs as unknown as { has(id: string): boolean; get(id: string): unknown };
+    if (!objs.has(fontName)) return null;
+    const font = objs.get(fontName) as { name?: string; bold?: boolean; italic?: boolean; isSerifFont?: boolean; isMonospace?: boolean } | null;
+    return font && typeof font === 'object' ? font : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Dominant non-background colour of the rendered page inside `rect`, as CSS hex.
+ * Falls back to null when the canvas cannot be read.
+ */
+function sampleTextColor(canvas: HTMLCanvasElement | null, pageWidthPt: number, rect: { x: number; y: number; w: number; h: number }): string | null {
+  if (!canvas || !canvas.width) return null;
+  try {
+    const k = canvas.width / pageWidthPt;
+    const x = Math.max(0, Math.floor(rect.x * k)), y = Math.max(0, Math.floor(rect.y * k));
+    const w = Math.max(1, Math.min(canvas.width - x, Math.ceil(rect.w * k))), h = Math.max(1, Math.min(canvas.height - y, Math.ceil(rect.h * k)));
+    const data = canvas.getContext('2d')!.getImageData(x, y, w, h).data;
+    const counts = new Map<number, { n: number; r: number; g: number; b: number }>();
+    for (let i = 0; i < data.length; i += 4) {
+      const key = ((data[i]! >> 4) << 8) | ((data[i + 1]! >> 4) << 4) | (data[i + 2]! >> 4);
+      const c = counts.get(key) ?? { n: 0, r: 0, g: 0, b: 0 };
+      c.n++;
+      c.r += data[i]!;
+      c.g += data[i + 1]!;
+      c.b += data[i + 2]!;
+      counts.set(key, c);
+    }
+    const ranked = [...counts.values()].sort((p, q) => q.n - p.n).map((c) => ({ n: c.n, r: c.r / c.n, g: c.g / c.n, b: c.b / c.n }));
+    const bg = ranked[0];
+    const text = ranked.find((c) => bg && Math.abs(c.r - bg.r) + Math.abs(c.g - bg.g) + Math.abs(c.b - bg.b) > 96);
+    if (!text) return null;
+    const hex = (v: number) => Math.round(v).toString(16).padStart(2, '0');
+    return `#${hex(text.r)}${hex(text.g)}${hex(text.b)}`;
+  } catch {
+    return null;
+  }
+}
+
 // ---------- Saving ----------
 
 /**
@@ -312,8 +444,19 @@ tools.onCrop = async (page, rect) => {
  * boxes remove the content underneath; the result is cross-checked with pdf.js
  * and the export fails rather than produce a file that still carries the text.
  */
+/** Things the user should know about the last export (fallback fonts, removed images); shown with the result. */
+let exportNotices: string[] = [];
+
+/** Shows an outcome toast, with any export notices appended so they are not overwritten by it. */
+function exportDone(message: string): void {
+  if (exportNotices.length) toast(`${message} ${exportNotices.join(' ')}`, 'info', 4000 + 4000 * exportNotices.length);
+  else toast(message);
+  exportNotices = [];
+}
+
 async function exportBytes(): Promise<Uint8Array> {
   if (!doc) throw new Error('No document');
+  exportNotices = [];
   const hasFormChanges = doc.pdf.annotationStorage.size > 0;
   const base = hasFormChanges ? await doc.pdf.saveDocument() : doc.original;
   try {
@@ -321,6 +464,8 @@ async function exportBytes(): Promise<Uint8Array> {
       rasterizeText: rasterizeTextOverlay,
       redact: { decodeJpeg, encodeJpeg, onWarning: reportRedactWarning },
       verifyRedaction: checkRedaction,
+      loadFont: loadBundledFont,
+      onTextFallback: (f: TextFallback) => exportNotices.push(t('textFallbackGlyphs', f.page, f.chars, f.usedFont)),
     });
   } catch (e) {
     if (e instanceof RedactError && e.reason === 'encrypted') throw new Error(t('redactEncrypted'));
@@ -339,9 +484,18 @@ async function checkRedaction(bytes: Uint8Array, redactions: Map<number, Box[]>)
   }
 }
 
+async function loadBundledFont(family: BundledFamily, bold: boolean, italic: boolean): Promise<Uint8Array | null> {
+  try {
+    const res = await fetch(assetUrl(bundledFontPath(family, bold, italic)));
+    return res.ok ? new Uint8Array(await res.arrayBuffer()) : null;
+  } catch {
+    return null;
+  }
+}
+
 function reportRedactWarning(w: RedactWarning): void {
   const key = w.kind === 'imageRemoved' ? 'redactImageRemoved' : w.kind === 'inlineImageRemoved' ? 'redactInlineImageRemoved' : 'redactTextFallback';
-  toast(t(key, w.page), 'info', 6000);
+  exportNotices.push(t(key, w.page));
 }
 
 async function decodeJpeg(bytes: Uint8Array): Promise<DecodedPixels> {
@@ -426,7 +580,7 @@ async function save(as = false): Promise<void> {
       if (picked === 'cancelled') return;
       if (picked === 'unavailable') {
         downloadBytes(await exportBytes(), outputName());
-        toast(t('saved'));
+        exportDone(t('saved'));
         return;
       }
       target = picked;
@@ -435,7 +589,7 @@ async function save(as = false): Promise<void> {
     await writeFile(target, bytes);
     doc.handle = target;
     setDocName(target.name);
-    toast(t('savedTo', target.name));
+    exportDone(t('savedTo', target.name));
   } catch (e) {
     toast(t('errSave', (e as Error).message), 'error');
   }
@@ -448,6 +602,7 @@ async function print(): Promise<void> {
   try {
     const bytes = await exportBytes();
     await printPdf(bytes, (done, total) => toast(t('printPreparing', done, total), 'info', 1500));
+    if (exportNotices.length) exportDone(exportNotices.shift()!);
   } catch (e) {
     toast(t('errPrint', (e as Error).message), 'error');
   } finally {

@@ -36,6 +36,8 @@ async function makeTestPdf(jpeg) {
 }
 
 let pdfBytes = await makeTestPdf();
+/** A Chromium-printed PDF with embedded TrueType subsets (scenario 7c); filled in once the browser is up. */
+let invoiceBytes = pdfBytes;
 /** Requests per path (query string stripped) – used to prove attachments are fetched exactly once. */
 const hits = {};
 const server = createServer((req, res) => {
@@ -50,6 +52,9 @@ const server = createServer((req, res) => {
     case '/test.pdf':
     case '/noext':
       return pdf();
+    case '/invoice.pdf':
+      res.writeHead(200, { 'Content-Type': 'application/pdf' });
+      return res.end(Buffer.from(invoiceBytes));
     // --- PDF handling scenarios ---
     case '/inline.pdf':
       return pdf({ 'Content-Disposition': 'inline; filename="Jaar overzicht (2026).pdf"; filename*=UTF-8\'\'Jaar%20overzicht%20%282026%29.pdf' });
@@ -133,6 +138,10 @@ context.on('page', (p) => {
   await jp.setContent('<body style="margin:0;background:linear-gradient(90deg,#e33,#33e)"><h1 style="color:#fff;font:40px sans-serif;padding:20px">PHOTO</h1></body>');
   // Copy out of Node's shared Buffer pool: pdf-lib reads `.buffer` from offset 0.
   pdfBytes = await makeTestPdf(Uint8Array.from(await jp.screenshot({ type: 'jpeg', quality: 90, clip: { x: 0, y: 0, width: 400, height: 300 } })));
+  await jp.setContent(`<html><body style="font-family:'DejaVu Serif',serif;font-size:13px;margin:60px">
+    <h2 style="font-family:'DejaVu Sans',sans-serif">Invoice 2026-0042</h2>
+    <p>Total amount due: <b>EUR 1.234,56</b> within 30 days.</p></body></html>`);
+  invoiceBytes = Uint8Array.from(await jp.pdf({ format: 'A4' }));
   await jp.close();
 }
 
@@ -349,26 +358,49 @@ await ePage.keyboard.press('w');
 await eDrag(48, 60, 300, 85);
 await ePage.waitForSelector('.overlay.text textarea');
 await ePage.keyboard.type('Replaced');
-check((await ePage.locator('.overlay.rect').count()) === 1 && (await ePage.inputValue('.overlay.text textarea')) === 'Replaced', 'whiteout covers text and opens a text box');
+check((await ePage.locator('.overlay.rect').count()) === 0 && (await ePage.locator('.overlay.text').evaluate((n) => getComputedStyle(n).backgroundColor)) === 'rgb(255, 255, 255)' && (await ePage.inputValue('.overlay.text textarea')) === 'Replaced', 'whiteout is a single white-filled text box');
+{
+  const detected = { family: await ePage.inputValue('#optFontFamily'), size: await ePage.inputValue('#optFontSize'), option: await ePage.locator('#optFontDocument').textContent(), css: await ePage.locator('.overlay.text textarea').evaluate((n) => n.style.fontFamily) };
+  check(detected.family === 'document' && detected.size === '20' && /Helvetica/.test(detected.option) && /g_d\d+_f\d+/.test(detected.css), `whiteout detected the replaced text's font and size (${JSON.stringify(detected)})`);
+}
 check(await ePage.locator('#optFontFamily').isVisible() && (await ePage.locator('#optBold').isVisible()), 'typography options shown for the whiteout text box');
 await ePage.keyboard.press('Control+b');
-await ePage.selectOption('#optFontFamily', 'times');
+await ePage.selectOption('#optFontFamily', 'carlito');
 await ePage.waitForTimeout(100);
 const eTextStyle = await ePage.locator('.overlay.text textarea').evaluate((n) => ({ weight: n.style.fontWeight, family: n.style.fontFamily, pressed: document.querySelector('#optBold')?.getAttribute('aria-pressed') }));
-check(eTextStyle.weight === 'bold' && /Times/.test(eTextStyle.family) && eTextStyle.pressed === 'true', `Ctrl+B and font select style the text box (${JSON.stringify(eTextStyle)})`);
+check(eTextStyle.weight === 'bold' && /Carlito/.test(eTextStyle.family) && eTextStyle.pressed === 'true', `Ctrl+B and font select style the text box (${JSON.stringify(eTextStyle)})`);
 await ePage.keyboard.press('Escape');
 check(await ePage.evaluate(() => document.activeElement?.tagName !== 'TEXTAREA'), 'Escape leaves the text editor');
 // Black out the "Sign here" line and the left half of the photo (redaction, verified on the saved file below).
 await ePage.keyboard.press('b');
 await eDrag(45, 478, 330, 500);
 await eDrag(340, 305, 450, 470);
-check((await ePage.locator('.overlay.rect').count()) === 3, 'black-out boxes drawn');
+check((await ePage.locator('.overlay.rect').count()) === 2, 'black-out boxes drawn');
+// The whiteout can be moved as a unit via its grip, and moved back.
+{
+  const grip = await ePage.locator('.overlay.text .grip');
+  await ePage.click('.overlay.text textarea');
+  const before = await ePage.locator('.overlay.text').boundingBox();
+  const g = await grip.boundingBox();
+  await ePage.mouse.move(g.x + g.width / 2, g.y + g.height / 2);
+  await ePage.mouse.down();
+  await ePage.mouse.move(g.x + g.width / 2 + 60, g.y + g.height / 2 + 40, { steps: 5 });
+  await ePage.mouse.up();
+  const after = await ePage.locator('.overlay.text').boundingBox();
+  check(Math.abs(after.x - before.x - 60) < 2 && Math.abs(after.y - before.y - 40) < 2, 'whiteout moves with its grip');
+  const g2 = await grip.boundingBox();
+  await ePage.mouse.move(g2.x + g2.width / 2, g2.y + g2.height / 2);
+  await ePage.mouse.down();
+  await ePage.mouse.move(g2.x + g2.width / 2 - 60, g2.y + g2.height / 2 - 40, { steps: 5 });
+  await ePage.mouse.up();
+  await ePage.keyboard.press('Escape');
+}
 await ePage.keyboard.press('Escape');
 await ePage.keyboard.press('r');
 await eDrag(100, 250, 300, 350);
 await ePage.keyboard.press('a');
 await eDrag(320, 250, 500, 350);
-check((await ePage.locator('.overlay.rect').count()) === 4 && (await ePage.locator('.overlay.arrow').count()) === 1, 'rectangle and arrow drawn');
+check((await ePage.locator('.overlay.rect').count()) === 3 && (await ePage.locator('.overlay.arrow').count()) === 1, 'rectangle and arrow drawn');
 await ePage.keyboard.press('Escape');
 await ePage.click('#btnUndo');
 check((await ePage.locator('.overlay.arrow').count()) === 0, 'undo removes the arrow');
@@ -411,6 +443,8 @@ check(eSubtypes.includes('/Highlight') && eSubtypes.includes('/Text'), `highligh
   await ePdf.loadingTask.destroy();
   check(!eText.includes('Sign here') && !eText.includes('PDF Studio'), `redacted text is gone from the saved file (${JSON.stringify(eText)})`);
   check(eText.includes('Replaced'), 'typed replacement text is present');
+  const eFonts = [...(eDoc.getPage(0).node.Resources()?.lookup(PN.of('Font'))?.entries() ?? [])].map(([, v]) => String(eDoc.context.lookup(v).get(PN.of('BaseFont'))));
+  check(eFonts.some((b) => /Carlito-Bold/.test(b)), `bundled font embedded (subset) for the replacement text (${eFonts.join(', ')})`);
   const eXo = eDoc.getPage(0).node.Resources()?.lookup(PN.of('XObject'));
   const eImages = (eXo?.entries() ?? []).map(([k, v]) => [k.decodeText(), eDoc.context.lookup(v)]).filter(([, s]) => String(s.dict?.get(PN.of('Subtype'))) === '/Image');
   const photo = eImages.find(([k]) => k.startsWith('RdImg'));
@@ -418,6 +452,57 @@ check(eSubtypes.includes('/Highlight') && eSubtypes.includes('/Text'), `highligh
 }
 await ePage.screenshot({ path: resolve(outDir, 'viewer-editing.png') });
 await ePage.close();
+
+// 7c. Whiteout on a real embedded font: the replacement is typed in the document's own font,
+// positioned on the original baseline, with per-glyph fallback for glyphs the subset lacks.
+{
+  const pdfjs = await import('pdfjs-dist/legacy/build/pdf.mjs');
+  const src = await pdfjs.getDocument({ data: invoiceBytes.slice(), useWorkerFetch: false, verbosity: 0 }).promise;
+  const srcPage = await src.getPage(1);
+  const amt = (await srcPage.getTextContent()).items.find((i) => i.str?.includes('1.234,56'));
+  const [, , c, d, e, f] = amt.transform;
+  const size = Math.hypot(c, d);
+  const pageH = srcPage.getViewport({ scale: 1 }).height;
+  await src.loadingTask.destroy();
+  // The item is "EUR 1.234,56": the amount starts after "EUR ", roughly a third in.
+  const x0 = e + amt.width * (4 / 12) + 1, x1 = e + amt.width;
+  const rect = { x: x0, y: pageH - f - size * 0.85, w: x1 - x0 + 2, h: size * 1.15 };
+  const ip = await context.newPage();
+  ip.on('pageerror', (e) => errors.push(`[pageerror] ${e.message}`));
+  await ip.goto(`${base}/invoice.pdf`, { waitUntil: 'commit' });
+  await ip.waitForURL((u) => u.href.startsWith(`chrome-extension://${extId}/viewer.html`), { waitUntil: 'commit', timeout: 10_000 });
+  await ip.waitForSelector('.pdfViewer .page[data-loaded="true"] canvas', { timeout: 20_000 });
+  await ip.selectOption('#zoomSelect', '2');
+  await ip.waitForTimeout(600);
+  await ip.keyboard.press('w');
+  const ibox = await ip.locator('.pdfViewer .page[data-page-number="1"]').boundingBox();
+  const ik = ibox.width / 595.28;
+  await ip.mouse.move(ibox.x + rect.x * ik, ibox.y + rect.y * ik);
+  await ip.mouse.down();
+  await ip.mouse.move(ibox.x + (rect.x + rect.w) * ik, ibox.y + (rect.y + rect.h) * ik, { steps: 6 });
+  await ip.mouse.up();
+  await ip.waitForSelector('.overlay.text textarea');
+  const det = { family: await ip.inputValue('#optFontFamily'), size: Number(await ip.inputValue('#optFontSize')), option: await ip.locator('#optFontDocument').textContent() };
+  check(det.family === 'document' && Math.abs(det.size - size) < 0.2 && /DejaVuSerif-Bold/.test(det.option), `embedded TrueType font detected under the whiteout (${JSON.stringify(det)})`);
+  await ip.keyboard.type('9.876,54');
+  const [idl] = await Promise.all([ip.waitForEvent('download'), ip.click('#btnSave')]);
+  const iPath = resolve(outDir, 'invoice-edited.pdf');
+  await idl.saveAs(iPath);
+  const iToast = await ip.evaluate(() => document.getElementById('toast')?.textContent ?? '');
+  check(/987/.test(iToast) && /Times-Bold/.test(iToast), `glyphs missing from the subset are reported with the stand-in font (${JSON.stringify(iToast)})`);
+  const iDoc = await PDFDocument.load(await (await import('node:fs/promises')).readFile(iPath));
+  const fontsDict = iDoc.getPage(0).node.Resources()?.lookup(PN.of('Font'));
+  const bases = [...fontsDict.entries()].map(([, v]) => String(iDoc.context.lookup(v).get(PN.of('BaseFont'))));
+  const outPdf = await pdfjs.getDocument({ data: new Uint8Array(await (await import('node:fs/promises')).readFile(iPath)), useWorkerFetch: false, verbosity: 0 }).promise;
+  const outItems = (await (await outPdf.getPage(1)).getTextContent()).items.filter((i) => i.str?.trim());
+  await outPdf.loadingTask.destroy();
+  const newText = outItems.map((i) => i.str).join('');
+  const first = outItems.find((i) => i.str.startsWith('9'));
+  check(!newText.includes('1.234,56') && newText.includes('9.876,54'), `amount replaced in the saved invoice (${JSON.stringify(newText)})`);
+  check(first && Math.abs(first.transform[5] - f) < 0.75, `replacement sits on the original baseline (${first?.transform[5]?.toFixed(2)} vs ${f.toFixed(2)})`);
+  check(bases.some((b) => /DejaVuSerif-Bold/.test(b)) && bases.some((b) => /Times-Bold/.test(b)) && !bases.some((b) => /Helvetica/.test(b)), `document font reused, Times-Bold only for the missing digits (${bases.join(', ')})`);
+  await ip.close();
+}
 
 // 8. Find bar.
 await page.click('#btnFind');

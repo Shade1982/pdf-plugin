@@ -272,6 +272,9 @@
   "ovResize": {
     "message": "Resize"
   },
+  "ovMove": {
+    "message": "Move"
+  },
   "sigAddSignature": {
     "message": "Add signature"
   },
@@ -1023,7 +1026,7 @@
     "message": "Draw freehand with the mouse, pen or finger."
   },
   "hintWhiteout": {
-    "message": "Drag over the text you want to replace – a white box covers it and a text box opens so you can type the new text. The covered text is removed from the saved file."
+    "message": "Drag over the text you want to replace – a white box covers it and a text box opens in the same font, size and position so you can type the new text. The covered text is removed from the saved file."
   },
   "hintBlackout": {
     "message": "Drag over the content you want to black out. The covered text and images are removed from the saved file, not just hidden."
@@ -1042,6 +1045,12 @@
   },
   "redactEncrypted": {
     "message": "This document is encrypted; its content cannot be redacted. Remove the password first."
+  },
+  "fontDocument": {
+    "message": "Document font"
+  },
+  "textFallbackGlyphs": {
+    "message": "Page $1: “$2” is not available in the document’s font; drawn in $3 instead."
   },
   "hintMarkup": {
     "message": "Select text in the document to apply."

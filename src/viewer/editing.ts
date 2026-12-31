@@ -23,6 +23,8 @@ interface OptionVisibility {
   /** "Use this size by default" for a placed saved signature. */
   sigSize?: boolean;
   hint?: string;
+  /** The "Document font" family choice applies (whiteout over detected text). */
+  docFont?: boolean;
 }
 
 const TOOL_OPTIONS: Partial<Record<Tool, OptionVisibility>> = {
@@ -101,7 +103,7 @@ export class ToolOptionsBar {
     this.family.addEventListener('change', () => {
       const v = this.family.value;
       if (!isFontFamily(v)) return;
-      this.tools.style.fontFamily = v;
+      if (v !== 'document') this.tools.style.fontFamily = v; // only meaningful for the selected whiteout
       this.apply({ fontFamily: v });
       this.refocusEditor();
     });
@@ -213,7 +215,7 @@ export class ToolOptionsBar {
     this.editing = ov;
     const vis: OptionVisibility =
       ov.kind === 'text'
-        ? { color: true, font: true, typography: true, opacity: true }
+        ? { color: true, font: true, typography: true, opacity: true, docFont: !!ov.docFont }
         : ov.kind === 'rect' || ov.kind === 'ellipse'
           ? { color: true, fill: true, stroke: true, opacity: true }
           : ov.kind === 'line' || ov.kind === 'arrow' || ov.kind === 'ink'
@@ -249,6 +251,12 @@ export class ToolOptionsBar {
     this.root.querySelector('.opt-opacity')!.classList.toggle('hidden', !vis.opacity);
     this.root.querySelector('.opt-font')!.classList.toggle('hidden', !vis.font);
     this.root.querySelectorAll('.opt-fontfamily, .opt-textstyle, .opt-align').forEach((n) => n.classList.toggle('hidden', !vis.typography));
+    const docOption = this.family.querySelector<HTMLOptionElement>('#optFontDocument');
+    if (docOption) {
+      docOption.hidden = !vis.docFont;
+      const name = this.editing?.docFont?.name;
+      docOption.textContent = name ? `${t('fontDocument')} (${name})` : t('fontDocument');
+    }
     this.sigSize.classList.toggle('hidden', !vis.sigSize);
     this.colors.querySelectorAll('button').forEach((b) => b.classList.toggle('active', b.title === style.color));
     this.custom.value = /^#[0-9a-f]{6}$/i.test(style.color) ? style.color : '#000000';

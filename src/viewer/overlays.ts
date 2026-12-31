@@ -1,7 +1,7 @@
 import type { PDFViewer } from './pdfjs';
 import { clampRectToPage, displayedSize, type PageBox, type Rect } from '../pdf/geometry';
 import { defaultMarkupColor } from '../pdf/edit';
-import { cssFont, cssFontFamily, cssTextDecoration } from '../shared/fonts';
+import { cssFont, cssFontFamily, cssTextDecoration, effectiveWeight } from '../shared/fonts';
 import { t } from '../shared/i18n';
 import { uid } from '../shared/storage';
 import type { Overlay, OverlayKind } from '../shared/types';
@@ -322,12 +322,21 @@ export class OverlayManager {
     node.style.opacity = String(ov.opacity ?? 1);
     node.style.transform = ov.rotation ? `rotate(${ov.rotation}deg)` : '';
     if (ov.kind === 'text') {
+      node.style.background = ov.fill ?? '';
       const ta = node.querySelector('textarea');
       if (ta) {
+        const { bold, italic } = effectiveWeight(ov);
         ta.style.fontSize = `calc(${s} * ${ov.fontSize ?? 12}px)`;
-        ta.style.fontFamily = cssFontFamily(ov.fontFamily);
-        ta.style.fontWeight = ov.bold ? 'bold' : 'normal';
-        ta.style.fontStyle = ov.italic ? 'italic' : 'normal';
+        ta.style.fontFamily = cssFontFamily(ov.fontFamily, ov.docFont);
+        ta.style.fontWeight = bold ? 'bold' : 'normal';
+        ta.style.fontStyle = italic ? 'italic' : 'normal';
+        ta.style.lineHeight = String(ov.lineHeight ?? 1.2);
+        // Line up with the text being replaced (whiteout): extra space above and to the left.
+        const padTop = ov.padTop ?? 0;
+        ta.style.paddingTop = padTop > 0 ? `calc(${s} * ${padTop}px)` : '0';
+        ta.style.marginTop = padTop < 0 ? `calc(${s} * ${padTop}px)` : '0';
+        ta.style.height = padTop < 0 ? `calc(100% - ${s} * ${padTop}px)` : '100%';
+        ta.style.paddingLeft = `calc(${s} * ${2 + (ov.padLeft ?? 0)}px)`;
         ta.style.textDecoration = cssTextDecoration(ov);
         ta.style.textAlign = ov.align ?? 'left';
       }
@@ -373,7 +382,8 @@ export class OverlayManager {
         this.remove(ov.id);
       });
       node.append(del);
-      if (ov.kind !== 'text' && ov.kind !== 'note' && !ov.quads) {
+      // Text boxes auto-size, except filled ones (whiteout) whose box is the covered area.
+      if ((ov.kind !== 'text' || ov.fill) && ov.kind !== 'note' && !ov.quads) {
         const handle = el('div', { class: 'handle', title: t('ovResize') });
         this.bindResize(handle, ov);
         node.append(handle);
@@ -417,11 +427,16 @@ export class OverlayManager {
     ta.addEventListener('pointerdown', (e) => e.stopPropagation());
     node.append(ta);
     if (!ov.locked) {
+      // The textarea swallows pointer events, so the grip is the way to drag a text box.
+      const grip = el('span', { class: 'grip', title: t('ovMove'), text: '⠿' });
       const sizer = el('div', { class: 'fontsize' }, [
+        grip,
         el('button', { text: 'A−', title: t('ovSmaller'), onclick: () => this.bumpFont(ov, -1) }),
         el('button', { text: 'A+', title: t('ovLarger'), onclick: () => this.bumpFont(ov, +1) }),
       ]);
-      sizer.addEventListener('pointerdown', (e) => e.stopPropagation());
+      sizer.addEventListener('pointerdown', (e) => {
+        if (!(e.target as HTMLElement).closest('.grip')) e.stopPropagation(); // the grip bubbles to the drag handler
+      });
       node.append(sizer);
     }
   }
@@ -544,8 +559,8 @@ export class OverlayManager {
     const lines = (ov.text ?? '').split('\n');
     const canvas = document.createElement('canvas').getContext('2d')!;
     canvas.font = cssFont(ov);
-    const widest = Math.max(40, ...lines.map((l) => canvas.measureText(l || ' ').width)) + 8;
-    const h = Math.max(1, lines.length) * size * 1.2 + 4;
+    const widest = Math.max(40, ...lines.map((l) => canvas.measureText(l || ' ').width)) + 8 + (ov.padLeft ?? 0);
+    const h = Math.max(1, lines.length) * size * (ov.lineHeight ?? 1.2) + 4 + (ov.padTop ?? 0);
     const box = this.pageBox(ov.page);
     const maxW = box ? displayedSize(box).width - ov.x : Infinity;
     // Never shrink below the size the box was created with (e.g. a whiteout area).

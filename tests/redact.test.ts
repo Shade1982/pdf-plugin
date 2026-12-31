@@ -365,4 +365,17 @@ describe('flattenOverlays with redacting overlays', () => {
     expect(content).toMatch(/re\s+f/); // the black cover is still drawn
     expect(content).toMatch(/1 0 0 RG|1 0 0 rg/); // the ordinary red rectangle survived
   });
+
+  it('treats a white-filled text box (whiteout) as a redaction and draws its cover', async () => {
+    const doc = await PDFDocument.create();
+    const font = await doc.embedFont(StandardFonts.Helvetica);
+    doc.addPage([400, 200]).drawText('Old value here', { x: 50, y: 100, size: 12, font });
+    const out = await flattenOverlays(await doc.save(), [
+      { id: 'w', page: 1, kind: 'text', x: 45, y: 200 - 112, w: 120, h: 17, text: 'New', fontSize: 12, fill: '#ffffff', redact: true },
+    ]);
+    const text = await textOf(out);
+    expect(text).not.toContain('Old');
+    expect(text).toContain('New');
+    expect(pageContent(await PDFDocument.load(out))).toMatch(/1 1 1 rg[\s\S]{0,160}\bh\s+f\b/); // white cover filled
+  });
 });

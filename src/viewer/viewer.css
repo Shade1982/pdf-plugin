@@ -324,6 +324,14 @@ body.tool-place .overlayLayer {
   font-size: 12px;
   line-height: 20px;
 }
+.overlayLayer .overlay .fontsize .grip {
+  padding: 0 4px;
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--muted);
+  cursor: move;
+  user-select: none;
+}
 
 /* ghost preview while placing */
 .placeGhost {

@@ -1,4 +1,5 @@
 import { defaultMarkupColor } from '../pdf/edit';
+import type { Rect } from '../pdf/geometry';
 import { DEFAULT_FONT_FAMILY, type TextStyle } from '../shared/fonts';
 import type { Overlay, OverlayKind, Point } from '../shared/types';
 import type { OverlayManager } from './overlays';
@@ -32,7 +33,7 @@ export interface PlacePayload {
 }
 
 /** Appearance used for the next shape/markup created with a tool. */
-export interface ToolStyle extends Required<TextStyle> {
+export interface ToolStyle extends Required<Omit<TextStyle, 'docFont'>> {
   color: string;
   fill: string | null;
   strokeWidth: number;
@@ -40,7 +41,7 @@ export interface ToolStyle extends Required<TextStyle> {
 }
 
 /** Only the typography part of the style, for seeding a text overlay. */
-export function textStyleOf(style: ToolStyle): Required<Omit<TextStyle, 'fontSize'>> {
+export function textStyleOf(style: ToolStyle): Required<Omit<TextStyle, 'fontSize' | 'docFont'>> {
   const { fontFamily, bold, italic, underline, strike, align } = style;
   return { fontFamily, bold, italic, underline, strike, align };
 }
@@ -70,6 +71,11 @@ export class ToolController {
   author = '';
   /** Called with the displayed-frame rect when the crop tool finishes a drag. */
   onCrop?: (page: number, rect: { x: number; y: number; w: number; h: number }) => void;
+  /**
+   * Inspects the page text under a whiteout box (font, size, baseline, colour) so the
+   * replacement text can match it. Returns overlay fields to merge, or null if no text was found.
+   */
+  detectText?: (page: number, rect: { x: number; y: number; w: number; h: number }) => Promise<Partial<Overlay> | null>;
 
   constructor(private overlays: OverlayManager, private container: HTMLElement, onToolChange: (tool: Tool) => void) {
     this.onToolChange = onToolChange;
@@ -306,23 +312,30 @@ export class ToolController {
     this.container.addEventListener('pointercancel', finish);
   }
 
+  /**
+   * "Replace text": a single white-filled text box sized to the covered area. One overlay, so it
+   * can be moved, resized and removed as a unit. When the covered text can be inspected, the box
+   * takes over its font, size, baseline and colour so the replacement is inconspicuous; otherwise
+   * it uses the typography chosen in the options bar and a size derived from the box height.
+   */
+  private async createWhiteout(page: number, r: Rect, color: string): Promise<void> {
+    const detected = (await this.detectText?.(page, r).catch(() => null)) ?? null;
+    const fontSize = Math.max(6, Math.min(72, Math.round(r.h * 0.72)));
+    const base: Omit<Overlay, 'id'> = { page, kind: 'text', x: r.x, y: r.y, w: r.w, h: r.h, text: '', fontSize, color, fill: '#ffffff', redact: true, ...textStyleOf(this.style) };
+    this.overlays.add(detected ? { ...base, ...detected, fontFamily: 'document' } : base, { focus: true });
+  }
+
   private createFromDrag(tool: Tool, page: number, start: Point, end: Point, inkPoints: Point[]) {
     const { color, fill, strokeWidth, opacity } = this.style;
     switch (tool) {
       case 'whiteout':
       case 'blackout': {
         const r = normRect(start, end);
-        const isWhite = tool === 'whiteout';
-        this.overlays.add({ page, kind: 'rect', x: r.x, y: r.y, w: r.w, h: r.h, fill: isWhite ? '#ffffff' : '#000000', strokeWidth: 0, redact: true }, { select: false });
-        if (isWhite) {
-          // "Replace text": open a text box sized to the covered area, in a matching font size
-          // and the typography chosen in the options bar.
-          const fontSize = Math.max(6, Math.min(72, Math.round(r.h * 0.72)));
-          this.overlays.add(
-            { page, kind: 'text', x: r.x, y: r.y, w: r.w, h: r.h, text: '', fontSize, color, ...textStyleOf(this.style) },
-            { focus: true },
-          );
+        if (tool === 'blackout') {
+          this.overlays.add({ page, kind: 'rect', x: r.x, y: r.y, w: r.w, h: r.h, fill: '#000000', strokeWidth: 0, redact: true }, { select: false });
+          break;
         }
+        void this.createWhiteout(page, r, color);
         break;
       }
       case 'rect':

@@ -443,4 +443,4 @@ function numbersOf(o: unknown, context: PDFContext): number[] | null {
   return out;
 }
 
-export { nameOf, numOf, dictOf, arrayOf, numbersOf };
+export { nameOf, numOf, dictOf, arrayOf, numbersOf, encodingTable };

@@ -12,7 +12,7 @@ tools the official Adobe extension lacks in the browser – most notably
 | --- | --- |
 | **Open & read PDFs** | Clicking any `.pdf` link (or a URL that serves `application/pdf`) opens it in PDF Studio. Also open local files, drag & drop, or use the toolbar popup. Zoom, rotate, page navigation, text selection and full‑text search. |
 | **Fill & Sign** | Interactive AcroForm fields are editable. Add free text and check marks anywhere. Place signatures or initials. |
-| **Edit** | **Whiteout & type over** – drag over existing text to cover it and type replacement text in a matching size (the practical equivalent of Acrobat's "Edit text"). Typed text can use Helvetica, Times or Courier with bold, italic, underline, strikethrough and left/centre/right alignment. **Black‑out (redaction)** – the text, images and annotations under a whiteout or black‑out box are *removed* from the saved file, not just painted over, so they can't be copied, searched or recovered (see [Redaction](#redaction)). Rectangles, ellipses, lines, arrows, freehand pen, insert images. Colour/fill/thickness/opacity options, undo/redo (`Ctrl+Z`/`Y`), single‑key tool shortcuts. |
+| **Edit** | **Whiteout & type over** – drag over existing text and type the replacement: it is set in the **document's own font**, at the original size, baseline and colour, so the edit is inconspicuous (the practical equivalent of Acrobat's "Edit text"; see [Replacing text](#replacing-text)). Typed text can otherwise use Helvetica, Times, Courier or bundled open-source twins of Arial, Times New Roman, Courier New, Calibri, Cambria and Georgia, with bold, italic, underline, strikethrough and left/centre/right alignment. **Black‑out (redaction)** – the text, images and annotations under a whiteout or black‑out box are *removed* from the saved file, not just painted over, so they can't be copied, searched or recovered (see [Redaction](#redaction)). Rectangles, ellipses, lines, arrows, freehand pen, insert images. Colour/fill/thickness/opacity options, undo/redo (`Ctrl+Z`/`Y`), single‑key tool shortcuts. |
 | **Markup** | Highlight, underline and strikethrough by selecting text; sticky‑note comments. Saved as real PDF annotations, so they show up (and can be edited/removed) in Acrobat and other readers. |
 | **Pages** | Thumbnail organiser: drag to reorder, rotate, delete, insert pages from other PDFs, extract pages to a new document, crop a page. Your edits follow their pages. |
 | **Headers, footers, watermark** | Page numbers (`{page} / {pages}`), date, file name, your name in header/footer slots; diagonal text watermark. |
@@ -27,6 +27,22 @@ tools the official Adobe extension lacks in the browser – most notably
 Rendering is done by [pdf.js](https://mozilla.github.io/pdf.js/); editing and
 merging by [pdf-lib](https://pdf-lib.js.org/). Everything runs locally in the
 browser – nothing is uploaded unless you configure an external AI endpoint.
+
+## Replacing text
+
+A whiteout box looks at the text underneath and takes over its font, size,
+baseline, left edge and colour; on save the replacement is written with the
+**same embedded font program** as the surrounding text, so widths and shapes
+match exactly.
+
+Embedded fonts are usually subsets that only contain the glyphs the document
+used. When you type a character the font lacks, that character alone falls
+back – first to another copy of the same font elsewhere in the document, then
+to a bundled metric‑compatible twin (Liberation Sans/Serif/Mono for Arial,
+Times New Roman and Courier New; Carlito for Calibri; Caladea for Cambria;
+Gelasio for Georgia), and finally to a standard font – and the save confirmation
+tells you which characters were affected. The on‑screen preview uses the same
+loaded font, so missing glyphs already look different while you type.
 
 ## Redaction
 

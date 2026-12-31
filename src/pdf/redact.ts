@@ -46,6 +46,20 @@ export interface RedactWarning {
   page: number;
 }
 
+/** A font that drew glyphs removed from under a box – the natural font for replacement text. */
+export interface FontUse {
+  dict: PDFDict;
+  ref: PDFRef | null;
+  glyphs: number;
+  /** Effective font size on the page (points), averaged over the removed glyphs. */
+  size: number;
+}
+
+export interface RedactResult {
+  /** Fonts used by the removed glyphs, per box (same Box objects as passed in), most used first. */
+  fonts: Map<Box, FontUse[]>;
+}
+
 export interface RedactOptions {
   /** Decodes DCT (JPEG) image bytes; without it, partially covered JPEGs are removed entirely. */
   decodeJpeg?: (bytes: Uint8Array) => Promise<DecodedPixels>;
@@ -139,11 +153,11 @@ function hitAny(rects: Box[], box: Box): boolean {
  * vertically (anything less leaves the glyph legible anyway). Horizontally the advance box is
  * tight, so a small absolute overlap suffices.
  */
-function glyphHit(rects: Box[], box: Box): boolean {
+function glyphHit(rects: Box[], box: Box): number {
   const gw = box.x1 - box.x0, gh = box.y1 - box.y0;
   const tolW = gw < 2 ? 0.3 * gw : Math.max(TOLERANCE, Math.min(1.5, 0.15 * gw));
   const tolH = gh < 2 ? 0.3 * gh : Math.max(TOLERANCE, 0.3 * gh);
-  return rects.some((r) => Math.min(box.x1, r.x1) - Math.max(box.x0, r.x0) > tolW && Math.min(box.y1, r.y1) - Math.max(box.y0, r.y0) > tolH);
+  return rects.findIndex((r) => Math.min(box.x1, r.x1) - Math.max(box.x0, r.x0) > tolW && Math.min(box.y1, r.y1) - Math.max(box.y0, r.y0) > tolH);
 }
 
 function insideAny(rects: Box[], box: Box): boolean {
@@ -158,15 +172,23 @@ function insideAny(rects: Box[], box: Box): boolean {
  * Removes content under `rectsByPage` (1-based page → user-space boxes) and
  * prunes objects that are no longer referenced, so nothing survives in the file.
  */
-export async function redactDocument(doc: PDFDocument, rectsByPage: Map<number, Box[]>, options: RedactOptions = {}): Promise<void> {
+export async function redactDocument(doc: PDFDocument, rectsByPage: Map<number, Box[]>, options: RedactOptions = {}): Promise<RedactResult> {
   if (doc.isEncrypted) throw new RedactError('encrypted', 'Encrypted documents cannot be redacted');
   const pages = doc.getPages();
   const ctx: Ctx = { doc, context: doc.context, options, counter: 0, warned: new Set() };
+  const fonts = new Map<Box, FontUse[]>();
   for (const [pageNumber, rects] of rectsByPage) {
     const page = pages[pageNumber - 1];
     if (!page || !rects.length) continue;
-    await redactPage(ctx, page, pageNumber, rects);
+    const uses = rects.map(() => new Map<PDFDict, FontUse>());
+    await redactPage(ctx, page, pageNumber, rects, uses);
+    rects.forEach((rect, i) => {
+      const list = [...uses[i]!.values()].sort((a, b) => b.glyphs - a.glyphs);
+      list.forEach((u) => (u.size /= u.glyphs));
+      fonts.set(rect, list);
+    });
   }
+  return { fonts };
 }
 
 interface Ctx {
@@ -185,12 +207,12 @@ function warn(ctx: Ctx, kind: RedactWarningKind, page: number): void {
   ctx.options.onWarning?.({ kind, page });
 }
 
-async function redactPage(ctx: Ctx, page: PDFPage, pageNumber: number, rects: Box[]): Promise<void> {
+async function redactPage(ctx: Ctx, page: PDFPage, pageNumber: number, rects: Box[], fontUse: Array<Map<PDFDict, FontUse>>): Promise<void> {
   const { context } = ctx;
   const node = page.node;
   const resources = ownResources(ctx, node, node.Resources());
   const source = concatContents(ctx, node.Contents());
-  const result = await processContent(ctx, { bytes: source, resources, ctm: IDENTITY, rects, pageNumber, depth: 0 });
+  const result = await processContent(ctx, { bytes: source, resources, ctm: IDENTITY, rects, pageNumber, depth: 0, fontUse });
   const stream = context.flateStream(result.bytes);
   node.set(PDFName.of('Contents'), context.register(stream));
   node.delete(PDFName.of('Thumb')); // a cached thumbnail would still show the old content
@@ -268,11 +290,15 @@ interface Job {
   rects: Box[];
   pageNumber: number;
   depth: number;
+  /** Per rect (same order as `rects`): fonts of the glyphs removed so far. */
+  fontUse: Array<Map<PDFDict, FontUse>>;
 }
 
 interface GState {
   ctm: Matrix;
   font: FontInfo | null;
+  fontDict: PDFDict | null;
+  fontRef: PDFRef | null;
   size: number;
   charSpacing: number;
   wordSpacing: number;
@@ -301,7 +327,7 @@ async function processContent(ctx: Ctx, job: Job): Promise<ProcessResult> {
   const touchedMcids = new Set<number>();
   const usedXObjects = new Set<string>();
 
-  let gs: GState = { ctm: job.ctm, font: null, size: 0, charSpacing: 0, wordSpacing: 0, hscale: 1, leading: 0, rise: 0 };
+  let gs: GState = { ctm: job.ctm, font: null, fontDict: null, fontRef: null, size: 0, charSpacing: 0, wordSpacing: 0, hscale: 1, leading: 0, rise: 0 };
   const stack: GState[] = [];
   let tm: Matrix = IDENTITY;
   let tlm: Matrix = IDENTITY;
@@ -315,11 +341,14 @@ async function processContent(ctx: Ctx, job: Job): Promise<ProcessResult> {
   // Marked-content nesting, for ActualText stripping.
   const mcStack: Array<{ op: ContentOp; handle: number; touched: boolean }> = [];
 
+  const fontDicts = new Map<string, { dict: PDFDict | null; ref: PDFRef | null }>();
   const fontFor = (name: string): FontInfo => {
     const hit = fontCache.get(name);
     if (hit) return hit;
     const fonts = subDict(job.resources, 'Font', context);
-    const dict = fonts ? dictOf(fonts.get(PDFName.of(name)), context) : null;
+    const raw = fonts?.get(PDFName.of(name));
+    const dict = fonts ? dictOf(raw, context) : null;
+    fontDicts.set(name, { dict, ref: raw instanceof PDFRef ? raw : null });
     // A missing or broken font dict must not leave text in place: fall back to coarse, unmeasurable metrics.
     let info = UNKNOWN_FONT;
     if (dict) {
@@ -428,8 +457,16 @@ async function processContent(ctx: Ctx, job: Job): Promise<ProcessResult> {
         const tx = (w * gs.size + spacing) * gs.hscale;
         const codeBytes = Array.from(operand.bytes.subarray(byteOffset, byteOffset + g.length));
         byteOffset += g.length;
-        if (glyphHit(job.rects, box)) {
+        const hitIndex = glyphHit(job.rects, box);
+        if (hitIndex >= 0) {
           removedAny = true;
+          if (gs.fontDict) {
+            const uses = job.fontUse[hitIndex]!;
+            const use = uses.get(gs.fontDict) ?? { dict: gs.fontDict, ref: gs.fontRef, glyphs: 0, size: 0 };
+            use.glyphs++;
+            use.size += Math.hypot(trm[2], trm[3]); // accumulated; averaged by the caller
+            uses.set(gs.fontDict, use);
+          }
           // Kerning adjustment that reproduces the advance the glyph would have had (incl. Tc/Tw).
           pushAdj(-(g.width + (spacing * 1000) / gs.size));
         } else {
@@ -543,6 +580,9 @@ async function processContent(ctx: Ctx, job: Job): Promise<ProcessResult> {
         break;
       case 'Tf':
         gs.font = o[0]?.kind === 'name' ? fontFor(o[0].value) : UNKNOWN_FONT;
+        const entry = o[0]?.kind === 'name' ? fontDicts.get(o[0].value) : undefined;
+        gs.fontDict = entry?.dict ?? null;
+        gs.fontRef = entry?.ref ?? null;
         gs.size = n(o[1]);
         out.raw(job.bytes, op.start, op.end);
         break;
@@ -805,7 +845,7 @@ async function drawXObject(
     const cloneDict = context.obj({});
     for (const [k, v] of xobj.dict.entries()) if (!['Length', 'Filter', 'DecodeParms'].includes(k.decodeText())) cloneDict.set(k, v);
     const formResources = ownResources(ctx, cloneDict, dictOf(xobj.dict.get(PDFName.of('Resources')), context) ?? job.resources);
-    const inner = await processContent(ctx, { bytes: decodeStream(xobj), resources: formResources, ctm: formCtm, rects: job.rects, pageNumber: job.pageNumber, depth: job.depth + 1 });
+    const inner = await processContent(ctx, { bytes: decodeStream(xobj), resources: formResources, ctm: formCtm, rects: job.rects, pageNumber: job.pageNumber, depth: job.depth + 1, fontUse: job.fontUse });
     const stream = context.flateStream(inner.bytes);
     for (const [k, v] of cloneDict.entries()) stream.dict.set(k, v);
     const ref = context.register(stream);

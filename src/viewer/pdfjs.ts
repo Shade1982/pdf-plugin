@@ -35,6 +35,8 @@ export async function loadPdf(
     wasmUrl: assetUrl('pdfjs/wasm/'),
     iccUrl: assetUrl('pdfjs/iccs/'),
     enableXfa: true,
+    // Exposes font names/classes on the loaded font objects (used to match replaced text).
+    fontExtraProperties: true,
   });
   task.onPassword = (update: (pw: string) => void, reason: number) => {
     const ask = options.password ?? (async () => prompt(reason === pdfjs.PasswordResponses.INCORRECT_PASSWORD ? t('passwordIncorrect') : t('passwordPrompt')));
